@@ -3,6 +3,7 @@
 #
 #   scripts/build-app.sh            # release
 #   scripts/build-app.sh debug      # debug
+#   UNIVERSAL=1 scripts/build-app.sh # Apple Silicon + Intel
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,9 +15,15 @@ EXECUTABLE="IAPConnect"
 VERSION="$(tr -d '[:space:]' < VERSION)"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 
-echo "==> swift build -c $CONFIG"
-swift build -c "$CONFIG" --product "$EXECUTABLE"
-BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+# UNIVERSAL=1 — один бінарник для Apple Silicon та Intel (для .dmg колегам).
+ARCH_FLAGS=()
+if [[ "${UNIVERSAL:-0}" == "1" ]]; then
+    ARCH_FLAGS=(--arch arm64 --arch x86_64)
+fi
+
+echo "==> swift build -c $CONFIG ${ARCH_FLAGS[*]:-}"
+swift build -c "$CONFIG" --product "$EXECUTABLE" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
+BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"})"
 
 APP="$ROOT/build/$APP_NAME.app"
 echo "==> Пакую $APP"
@@ -61,4 +68,4 @@ else
 fi
 codesign --verify --strict "$APP"
 
-echo "Готово: $APP (версія $VERSION, збірка $BUILD_NUMBER)"
+echo "Готово: $APP (версія $VERSION, збірка $BUILD_NUMBER, $(lipo -archs "$APP/Contents/MacOS/$EXECUTABLE"))"

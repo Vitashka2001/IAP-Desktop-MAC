@@ -69,7 +69,7 @@ IAP Connect запускає `gcloud compute start-iap-tunnel` як дочірн
 | | Навіщо | Як встановити |
 |---|---|---|
 | macOS 14 Sonoma або новіша | | |
-| Command Line Tools зі Swift 6 | збірка програми (Xcode **не** потрібен) | `xcode-select --install` |
+| Command Line Tools зі Swift 6 | лише для збірки з коду (Xcode **не** потрібен) | `xcode-select --install` |
 | [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) | вхід, список ВМ, тунелі | `brew install --cask gcloud-cli` |
 | RDP-клієнт: [Windows App](https://apps.apple.com/app/windows-app/id1295203466) **або** FreeRDP | саме підключення | App Store / `brew install freerdp` |
 
@@ -86,7 +86,42 @@ tar -xzf google-cloud-cli-darwin-arm.tar.gz -C ~
 Для Intel-Mac замініть `darwin-arm` на `darwin-x86_64`.
 </details>
 
-### 2. Збірка та встановлення
+### 2. Встановлення
+
+Два способи: готовий `.dmg` (простіше, але з дозволом Gatekeeper) або збірка з коду.
+
+#### Варіант А: готовий `.dmg`
+
+1. Завантажте `IAP-Connect-<версія>.dmg` зі сторінки [Releases](https://github.com/Vitashka2001/IAP-Desktop-MAC/releases)
+   (поки репозиторій приватний, потрібен доступ до нього) або отримайте файл від колеги.
+2. Відкрийте `.dmg` і перетягніть **IAP Connect** на ярлик **Applications**.
+3. **Дозвольте перший запуск.** Програма не підписана сертифікатом Apple Developer і не нотаризована,
+   тому macOS її спершу заблокує з повідомленням, що не може перевірити розробника. Це очікувано:
+
+   | macOS | Що зробити |
+   |---|---|
+   | 15 Sequoia і новіші | Відкрийте програму → у вікні попередження **Готово** → **Системні параметри → Конфіденційність і безпека** → унизу, біля «IAP Connect заблоковано…», **Все одно відкрити** → підтвердіть паролем або Touch ID → ще раз **Все одно відкрити**. |
+   | 14 Sonoma | Правий клік (Control-клік) на програмі в «Програмах» → **Відкрити** → **Відкрити**. |
+   | будь-яка, через Термінал | `xattr -dr com.apple.quarantine "/Applications/IAP Connect.app"` |
+
+   Дозвіл потрібен один раз після кожного встановлення чи оновлення.
+4. Під час першого входу FreeRDP macOS спитає доступ до Keychain — введіть **пароль від Mac** і натисніть
+   **Дозволяти завжди**. Після кожного оновлення цей запит з'явиться ще раз.
+
+Образ універсальний: працює на Apple Silicon та Intel. gcloud і RDP-клієнт однаково треба встановити
+(див. таблицю вище — «Початок роботи» підкаже). Оновлення: завантажте новий `.dmg` і замініть програму.
+Інструкція є й усередині образу: «Як встановити — How to install.txt».
+
+<details>
+<summary>Навіщо ці дозволи і чи безпечно це</summary>
+
+macOS (Gatekeeper) без зайвих запитань відкриває лише програми, підписані сертифікатом Apple Developer
+і перевірені Apple (нотаризація, 99 $ на рік). IAP Connect поширюється без них, тому після завантаження
+з інтернету macOS ставить на неї позначку карантину й просить явного дозволу. Програму можна перевірити:
+код відкритий, а `.dmg` збирається командою `make dmg` з цього репозиторію.
+</details>
+
+#### Варіант Б: збірка з коду
 
 ```bash
 git clone https://github.com/Vitashka2001/IAP-Desktop-MAC.git
@@ -98,6 +133,7 @@ open /Applications/"IAP Connect.app"
 
 Програма зібрана на вашому Mac, тож Gatekeeper її не блокує (вона не завантажена з інтернету).
 Про `make signing` — у розділі [Розробка](#підпис-і-доступ-до-keychain).
+`make dmg` збирає `build/IAP-Connect-<версія>.dmg` для колег.
 
 ### 3. Перший запуск
 
@@ -191,6 +227,7 @@ gcloud compute firewall-rules create allow-rdp-from-iap --project="$PROJECT" \
 | Тунель: `4033: not authorized` | Немає ролі `roles/iap.tunnelResourceAccessor`. |
 | Тунель: `4003: failed to connect to backend` | ВМ вимкнена або файрвол не пускає `35.235.240.0/20` на 3389. |
 | Список ВМ: `Required 'compute.instances.list' permission` | Немає ролі `roles/compute.viewer` або хибний ID проєкту. |
+| «Не вдалося перевірити розробника» / «IAP Connect заблоковано» | Програма з `.dmg` не нотаризована — див. [Варіант А](#варіант-а-готовий-dmg), крок 3. |
 | Після оновлення програми macOS питає доступ до Keychain | Підпис змінився — натисніть **Завжди дозволяти** один раз. |
 | Windows App просить пароль | macOS не дозволяє передати пароль через `.rdp`. Для автовходу оберіть FreeRDP. |
 
@@ -205,6 +242,7 @@ make test-freerdp  # перевірка аргументів на справжн
 make app           # build/IAP Connect.app (release)
 make run           # debug-збірка + запуск
 make install       # копіює .app в /Applications (INSTALL_DIR=… — інша тека)
+make dmg           # build/IAP-Connect-<версія>.dmg: Apple Silicon + Intel, з інструкцією всередині
 ```
 
 ### Структура

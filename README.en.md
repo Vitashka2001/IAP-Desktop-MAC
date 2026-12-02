@@ -69,7 +69,7 @@ address and RDP is never exposed to the internet: access is controlled by IAM an
 | | Why | How to install |
 |---|---|---|
 | macOS 14 Sonoma or later | | |
-| Command Line Tools with Swift 6 | building the app (Xcode is **not** required) | `xcode-select --install` |
+| Command Line Tools with Swift 6 | only for building from source (Xcode is **not** required) | `xcode-select --install` |
 | [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) | sign-in, VM list, tunnels | `brew install --cask gcloud-cli` |
 | RDP client: [Windows App](https://apps.apple.com/app/windows-app/id1295203466) **or** FreeRDP | the connection itself | App Store / `brew install freerdp` |
 
@@ -86,7 +86,42 @@ tar -xzf google-cloud-cli-darwin-arm.tar.gz -C ~
 On an Intel Mac, replace `darwin-arm` with `darwin-x86_64`.
 </details>
 
-### 2. Build and install
+### 2. Install
+
+Two ways: a ready-made `.dmg` (easier, but needs a Gatekeeper approval) or building from source.
+
+#### Option A: ready-made `.dmg`
+
+1. Download `IAP-Connect-<version>.dmg` from [Releases](https://github.com/Vitashka2001/IAP-Desktop-MAC/releases)
+   (while the repository is private, you need access to it) or get the file from a colleague.
+2. Open the `.dmg` and drag **IAP Connect** onto the **Applications** shortcut.
+3. **Allow the first launch.** The app is not signed with an Apple Developer certificate and not notarized,
+   so macOS first blocks it, saying it cannot verify the developer. This is expected:
+
+   | macOS | What to do |
+   |---|---|
+   | 15 Sequoia and later | Open the app → click **Done** in the warning → **System Settings → Privacy & Security** → at the bottom, next to “IAP Connect was blocked…”, click **Open Anyway** → confirm with your password or Touch ID → **Open Anyway** again. |
+   | 14 Sonoma | Right-click (Control-click) the app in Applications → **Open** → **Open**. |
+   | any, via Terminal | `xattr -dr com.apple.quarantine "/Applications/IAP Connect.app"` |
+
+   The approval is needed once after each install or update.
+4. The first time FreeRDP signs in, macOS asks for Keychain access — enter your **Mac password** and click
+   **Always Allow**. The prompt appears once more after every update.
+
+The image is universal: it runs on Apple Silicon and Intel. You still need gcloud and an RDP client
+(see the table above — Get Started will guide you). To update, download the new `.dmg` and replace the app.
+The instructions are also inside the image: “Як встановити — How to install.txt”.
+
+<details>
+<summary>Why these approvals, and is it safe</summary>
+
+macOS (Gatekeeper) opens without questions only apps signed with an Apple Developer certificate and checked
+by Apple (notarization, $99 a year). IAP Connect is distributed without them, so after a download from the
+internet macOS puts a quarantine flag on it and asks for explicit approval. You can verify the app: the code
+is open, and the `.dmg` is built with `make dmg` from this repository.
+</details>
+
+#### Option B: build from source
 
 ```bash
 git clone https://github.com/Vitashka2001/IAP-Desktop-MAC.git
@@ -98,6 +133,7 @@ open /Applications/"IAP Connect.app"
 
 The app is built on your Mac, so Gatekeeper does not block it (it was not downloaded from the internet).
 See [Development](#code-signing-and-keychain-access) for what `make signing` does.
+`make dmg` builds `build/IAP-Connect-<version>.dmg` for colleagues.
 
 ### 3. First launch
 
@@ -191,6 +227,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 | Tunnel: `4033: not authorized` | The `roles/iap.tunnelResourceAccessor` role is missing. |
 | Tunnel: `4003: failed to connect to backend` | The VM is stopped or the firewall does not allow `35.235.240.0/20` on 3389. |
 | VM list: `Required 'compute.instances.list' permission` | The `roles/compute.viewer` role is missing or the project ID is wrong. |
+| “Cannot verify the developer” / “IAP Connect was blocked” | The `.dmg` app is not notarized — see [Option A](#option-a-ready-made-dmg), step 3. |
 | macOS asks for Keychain access after an update | The signature changed — click **Always Allow** once. |
 | Windows App asks for the password | macOS does not allow passing the password via `.rdp`. Choose FreeRDP for automatic sign-in. |
 
@@ -205,6 +242,7 @@ make test-freerdp  # check arguments against a real sdl-freerdp (~20 s)
 make app           # build/IAP Connect.app (release)
 make run           # debug build + launch
 make install       # copy the .app to /Applications (INSTALL_DIR=… for another folder)
+make dmg           # build/IAP-Connect-<version>.dmg: Apple Silicon + Intel, instructions inside
 ```
 
 ### Layout

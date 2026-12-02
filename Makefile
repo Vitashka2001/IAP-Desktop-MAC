@@ -1,7 +1,7 @@
 APP := build/IAP Connect.app
 INSTALL_DIR ?= /Applications
 
-.PHONY: build app debug-app run test test-freerdp install clean signing
+.PHONY: build app debug-app run test test-freerdp install dmg clean signing
 
 build:            ## Зібрати debug-бінарник
 	swift build
@@ -29,6 +29,9 @@ install: app      ## Встановити в /Applications (інша тека: m
 	@if [ "$(INSTALL_DIR)" != "$(HOME)/Applications" ] && [ -d "$(HOME)/Applications/IAP Connect.app" ]; then \
 		rm -rf "$(HOME)/Applications/IAP Connect.app"; echo "Видалено стару копію з ~/Applications"; fi
 	@echo "Встановлено: $(INSTALL_DIR)/IAP Connect.app"
+
+dmg:              ## Зібрати build/IAP-Connect-<версія>.dmg для колег (Apple Silicon + Intel)
+	scripts/make-dmg.sh
 
 signing:          ## Створити локальний сертифікат для стабільного підпису (один раз)
 	scripts/setup-signing.sh
