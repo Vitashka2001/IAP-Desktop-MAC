@@ -14,23 +14,20 @@ struct ContentView: View {
         // Тут ширину деталей анімує сам SwiftUI — покадрово й плавно.
         HStack(spacing: 0) {
             if state.isSidebarVisible {
+                // Розділювач — накладка на правому краї панелі: рухається разом із нею одним шаром.
                 SidebarView()
                     .frame(width: sidebarWidth)
                     .background(SidebarMaterial())
-                    .transition(.move(edge: .leading))
-                ColumnResizeHandle(width: sidebarWidthState.projectedValue)
+                    .overlay(alignment: .trailing) {
+                        ColumnResizeHandle(width: sidebarWidthState.projectedValue)
+                    }
+                    .zIndex(1)
                     .transition(.move(edge: .leading))
             }
             DetailWithLog {
                 detailContent
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Клік на порожнє місце деталей знімає фокус із полів (пошук, ID проєкту).
-            .background {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil) }
-            }
         }
         .clipped()
         .toolbar {
@@ -49,6 +46,14 @@ struct ContentView: View {
                 }
                 .help("Оновити список ВМ (⌘R)")
                 .disabled(!state.gcloudStatus.isReady || state.selectedProjectID.isEmpty || state.isLoadingInstances)
+            }
+        }
+        .task {
+            // Інакше macOS при запуску ставить курсор у перше поле (ID проєкту).
+            // Фокус ставиться трохи згодом після появи вікна, тож перевіряємо кілька разів.
+            for delay in [0, 150, 400] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                ClickFocusMonitor.clearTextFocusInMainWindow()
             }
         }
         .onChange(of: state.tunnels.activeTunnels.count, initial: true) { _, count in
@@ -250,13 +255,14 @@ private struct ColumnResizeHandle: View {
     private let dragStartState = State<CGFloat?>(initialValue: nil)
 
     var body: some View {
+        // Лінія товщиною 1 pt точно по краю панелі; зона захоплення — 7 pt.
         Rectangle()
             .fill(Color(nsColor: .separatorColor))
             .frame(width: 1)
+            .frame(width: 7)
             .frame(maxHeight: .infinity)
-            .padding(.horizontal, 3)
             .contentShape(Rectangle())
-            .padding(.horizontal, -3)
+            .offset(x: 3.5)
             .onHover { inside in
                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }
@@ -272,6 +278,5 @@ private struct ColumnResizeHandle: View {
                         UserDefaults.standard.set(Double(width), forKey: Self.defaultsKey)
                     }
             )
-            .zIndex(1)
     }
 }

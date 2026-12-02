@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate()
         }
         TemporaryRDPFile.purgeAll()
+        ClickFocusMonitor.install()
         #if DEBUG
         installDebugHooks()
         #endif
@@ -100,6 +101,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.activate(ignoringOtherApps: true)
                 NSApp.windows.first { $0.isVisible }?.makeKeyAndOrderFront(nil)
                 AppState.shared.toggleSidebar()
+            }
+        }
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("io.github.vitashka2001.iapconnect.debug.dumpViews"),
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                @MainActor func walk(_ view: NSView, _ depth: Int) {
+                    let name = String(describing: type(of: view)) + (view is NSTableView ? " [NSTableView]" : "")
+                    if name.contains("Table") || name.contains("Outline") || name.contains("TextField") || name.contains("Collection") {
+                        FileHandle.standardError.write(Data("\(String(repeating: " ", count: depth))\(name) \(view.frame)\n".utf8))
+                    }
+                    view.subviews.forEach { walk($0, depth + 1) }
+                }
+                for window in NSApp.windows where window.isVisible {
+                    if let root = window.contentView?.superview { walk(root, 0) }
+                    FileHandle.standardError.write(Data("firstResponder: \(String(describing: window.firstResponder))\n".utf8))
+                }
             }
         }
         DistributedNotificationCenter.default().addObserver(
