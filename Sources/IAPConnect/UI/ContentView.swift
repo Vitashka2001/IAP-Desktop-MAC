@@ -9,11 +9,8 @@ struct ContentView: View {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
         } detail: {
-            VSplitView {
+            DetailWithLog {
                 detailContent
-                    .frame(minHeight: 280, maxHeight: .infinity)
-                LogView()
-                    .frame(minHeight: 120, idealHeight: 180, maxHeight: .infinity)
             }
         }
         .onChange(of: state.tunnels.activeTunnels.count, initial: true) { _, count in
@@ -115,5 +112,74 @@ struct GCloudProblemView: View {
         default:
             return ""
         }
+    }
+}
+
+/// Деталі ВМ зверху, журнал знизу з перетягуваним розділювачем.
+/// Замість VSplitView: той ділить висоту навпіл і не має розумної типової висоти журналу.
+private struct DetailWithLog<Detail: View>: View {
+    @ViewBuilder let detail: Detail
+
+    private static var defaultsKey: String { "logPanelHeight" }
+    static var defaultHeight: CGFloat { 150 }
+    private static var minHeight: CGFloat { 80 }
+    private static var minDetailHeight: CGFloat { 260 }
+
+    // Атрибут @State у SDK macOS 27 — макрос, якого немає в Command Line Tools; див. README.
+    private let logHeightState = State(initialValue: {
+        let saved = UserDefaults.standard.double(forKey: "logPanelHeight")
+        return saved > 0 ? CGFloat(saved) : 150
+    }())
+    private let dragStartState = State<CGFloat?>(initialValue: nil)
+
+    private var logHeight: CGFloat {
+        get { logHeightState.wrappedValue }
+        nonmutating set { logHeightState.wrappedValue = newValue }
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let maxHeight = max(Self.minHeight, geometry.size.height - Self.minDetailHeight)
+            let height = min(max(logHeight, Self.minHeight), maxHeight)
+            VStack(spacing: 0) {
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                SplitHandle()
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { value in
+                                let start = dragStartState.wrappedValue ?? height
+                                dragStartState.wrappedValue = start
+                                logHeight = min(max(start - value.translation.height, Self.minHeight), maxHeight)
+                            }
+                            .onEnded { _ in
+                                dragStartState.wrappedValue = nil
+                                UserDefaults.standard.set(Double(logHeight), forKey: Self.defaultsKey)
+                            }
+                    )
+                    .onTapGesture(count: 2) {
+                        logHeight = Self.defaultHeight
+                        UserDefaults.standard.removeObject(forKey: Self.defaultsKey)
+                    }
+                LogView()
+                    .frame(height: height)
+            }
+        }
+    }
+}
+
+/// Тонка лінія-розділювач із ширшою зоною захоплення і курсором «вгору-вниз».
+private struct SplitHandle: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(height: 1)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+            }
+            .help("Перетягніть, щоб змінити висоту журналу; подвійний клік — типова висота")
     }
 }

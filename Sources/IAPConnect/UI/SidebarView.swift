@@ -6,48 +6,51 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var state = state
 
-        VStack(spacing: 0) {
-            ProjectSelectorView()
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-
-            List(selection: $state.selectedInstanceID) {
-                Section {
-                    ForEach(state.filteredInstances) { instance in
-                        InstanceRow(
-                            instance: instance,
-                            tunnel: state.tunnel(for: instance),
-                            rdpOpen: state.isRDPOpen(for: instance)
-                        )
-                        .hoverRow()
-                        .tag(instance.id)
-                    }
-                } header: {
-                    HStack {
-                        Text("Віртуальні машини")
-                        Spacer()
-                        if state.isLoadingInstances && !state.instances.isEmpty {
-                            ProgressView().controlSize(.mini)
-                        }
-                    }
+        List(selection: $state.selectedInstanceID) {
+            Section {
+                ForEach(state.filteredInstances) { instance in
+                    InstanceRow(
+                        instance: instance,
+                        tunnel: state.tunnel(for: instance),
+                        rdpOpen: state.isRDPOpen(for: instance)
+                    )
+                    .tag(instance.id)
                 }
-
-                let active = state.tunnels.activeTunnels
-                if !active.isEmpty {
-                    Section("Активні тунелі (\(active.count))") {
-                        ForEach(active) { tunnel in
-                            ActiveTunnelRow(tunnel: tunnel, showProject: tunnel.key.project != state.selectedProjectID)
-                                .hoverRow()
-                        }
+            } header: {
+                HStack {
+                    Text("Віртуальні машини")
+                    Spacer()
+                    if state.isLoadingInstances && !state.instances.isEmpty {
+                        ProgressView().controlSize(.mini)
                     }
                 }
             }
-            .searchable(text: $state.instanceFilter, placement: .sidebar, prompt: "Пошук ВМ")
-            .overlay { listOverlay }
 
-            Divider()
-            AccountFooterView()
-                .padding(10)
+            let active = state.tunnels.activeTunnels
+            if !active.isEmpty {
+                Section("Активні тунелі (\(active.count))") {
+                    ForEach(active) { tunnel in
+                        ActiveTunnelRow(tunnel: tunnel, showProject: tunnel.key.project != state.selectedProjectID)
+                    }
+                }
+            }
+        }
+        .searchable(text: $state.instanceFilter, placement: .sidebar, prompt: "Пошук ВМ")
+        .overlay { listOverlay }
+        // Верх і низ — через safeAreaInset, а не VStack навколо List: так NavigationSplitView
+        // анімує бічну панель цілком, без «виїжджання» вмісту при розгортанні.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            ProjectSelectorView()
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                Divider()
+                AccountFooterView()
+                    .padding(10)
+            }
+            .background(.bar)
         }
         .toolbar {
             ToolbarItem {
@@ -210,18 +213,19 @@ struct AccountFooterView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: state.activeAccount == nil ? "person.crop.circle.badge.exclamationmark" : "person.crop.circle.fill")
+            let attention = state.activeAccount == nil || state.needsReauth
+            Image(systemName: attention ? "person.crop.circle.badge.exclamationmark" : "person.crop.circle.fill")
                 .font(.title2)
-                .foregroundStyle(state.activeAccount == nil ? .orange : .accentColor)
+                .foregroundStyle(attention ? Color.orange : Color.accentColor)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(state.activeAccount ?? "Не виконано вхід")
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
-                Text("Акаунт gcloud")
+                Text(state.needsReauth ? "Потрібен повторний вхід" : "Акаунт gcloud")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(state.needsReauth ? Color.orange : Color.secondary)
             }
 
             Spacer(minLength: 4)
@@ -230,6 +234,11 @@ struct AccountFooterView: View {
                 ProgressView().controlSize(.small)
                 Button("Скасувати") { state.cancelLogin() }
                     .hoverLift()
+            } else if state.needsReauth {
+                Button("Увійти знову") { state.login() }
+                    .buttonStyle(.borderedProminent)
+                    .hoverLift()
+                    .disabled(!state.gcloudStatus.isReady)
             } else if state.activeAccount == nil {
                 Button("Увійти") { state.login() }
                     .buttonStyle(.borderedProminent)

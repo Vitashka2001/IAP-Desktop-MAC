@@ -69,6 +69,10 @@ final class AppState {
 
     /// ВМ, для яких натиснуто «Відкрити RDP», і яким клієнтом.
     private(set) var rdpSessions: [InstanceKey: ConnectionSettings.Backend] = [:]
+    /// Остання помилка RDP-клієнта для ВМ (показується в панелі тунелю).
+    private(set) var rdpErrors: [InstanceKey: String] = [:]
+    /// gcloud повідомив, що термін дії входу минув (політика організації, зміна пароля тощо).
+    private(set) var needsReauth = false
     /// Поточний запит облікових даних (показується як аркуш у головному вікні).
     private(set) var credentialsRequest: CredentialsRequest?
     /// Збільшується після кожного збереження налаштувань — щоб відкрита вкладка налаштувань перечитала їх.
@@ -204,6 +208,7 @@ final class AppState {
             }
             do {
                 try await client.login()
+                needsReauth = false
                 log.success("Вхід виконано")
                 await refreshAccounts()
                 await loadProjects()
@@ -213,6 +218,13 @@ final class AppState {
             } catch {
                 log.error("gcloud auth login: \(error.localizedDescription)")
             }
+        }
+    }
+
+    /// Помилка означає прострочений вхід gcloud — показати кнопку повторного входу.
+    func noteAuthProblem(_ message: String) {
+        if GCloudErrorParser.isAuthExpired(message) {
+            needsReauth = true
         }
     }
 
@@ -243,6 +255,7 @@ final class AppState {
         } catch {
             projects = []
             projectsError = error.localizedDescription
+            noteAuthProblem(error.localizedDescription)
             log.warning("Не вдалося отримати список проєктів (можна ввести ID вручну): \(error.localizedDescription)")
         }
     }
@@ -284,6 +297,7 @@ final class AppState {
         } catch {
             guard token == instancesLoadToken, project == selectedProjectID else { return }
             instancesError = error.localizedDescription
+            noteAuthProblem(error.localizedDescription)
             log.error("gcloud compute instances list: \(error.localizedDescription)")
         }
     }
@@ -351,6 +365,20 @@ final class AppState {
         closeConnection(instance.key(project: selectedProjectID))
     }
 
+    /// «Закрити тунель»: зупиняє тільки тунель, RDP-клієнт не чіпає (його сесія розірветься).
+    func closeTunnelOnly(for instance: ComputeInstance) {
+        let key = instance.key(project: selectedProjectID)
+        rdpSessions[key] = nil
+        if credentialsRequest?.key == key {
+            completeCredentials(nil)
+        }
+        tunnels.close(key)
+    }
+
+    func dismissRDPError(for instance: ComputeInstance) {
+        rdpErrors[instance.key(project: selectedProjectID)] = nil
+    }
+
     /// Чи є у вибраної ВМ активний тунель (для меню).
     var selectedInstanceHasActiveTunnel: Bool {
         guard let instance = selectedInstance else { return false }
@@ -369,11 +397,14 @@ final class AppState {
         guard let tunnel = openTunnel(for: instance) else { return }
         let settings = connectionSettings(for: key)
         rdpSessions[key] = settings.backend
+        rdpErrors[key] = nil
 
         do {
             try await tunnel.waitUntilReady()
         } catch {
             rdpSessions[key] = nil
+            rdpErrors[key] = error.localizedDescription
+            noteAuthProblem(error.localizedDescription)
             log.error("[\(instance.name)] RDP не запущено: \(error.localizedDescription)")
             return
         }
@@ -429,6 +460,7 @@ final class AppState {
             log.success("[\(key.name)] Windows App запущено → 127.0.0.1:\(port)")
         } catch {
             rdpSessions[key] = nil
+            rdpErrors[key] = error.localizedDescription
             log.error("[\(key.name)] Не вдалося запустити Windows App: \(error.localizedDescription)")
         }
     }
@@ -546,12 +578,14 @@ final class AppState {
                 port: tunnel.localPort,
                 settings: settings,
                 password: password,
-                title: "\(key.name) — IAP Connect"
+                title: "\(key.name) — IAP Connect",
+                sdlClient: !FreeRDPLocator.needsXQuartz(executable)
             )
             try freeRDPSessions.launch(executable: executable, arguments: arguments, instance: key)
             log.success("[\(key.name)] FreeRDP запущено → 127.0.0.1:\(tunnel.localPort)\(password == nil ? "" : " (автовхід)")")
         } catch {
             rdpSessions[key] = nil
+            rdpErrors[key] = error.localizedDescription
             log.error("[\(key.name)] Не вдалося запустити FreeRDP: \(error.localizedDescription)")
         }
     }
@@ -579,9 +613,10 @@ final class AppState {
                     errorMessage: "Сервер відхилив ім'я користувача або пароль. Спробуйте ще раз."
                 )
             }
-        case .failed:
+        case .failed(let problem):
             // Тунель лишаємо (він може перепідключитися), кнопка знову — «Відкрити RDP».
             rdpSessions[key] = nil
+            rdpErrors[key] = problem
         }
     }
 

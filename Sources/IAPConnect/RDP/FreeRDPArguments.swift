@@ -24,7 +24,8 @@ enum FreeRDPArguments {
         port: UInt16,
         settings s: ConnectionSettings,
         password: String?,
-        title: String
+        title: String,
+        sdlClient: Bool = true
     ) throws -> [String] {
         let username = s.username.trimmingCharacters(in: .whitespaces)
         let domain = s.domain.trimmingCharacters(in: .whitespaces)
@@ -90,6 +91,11 @@ enum FreeRDPArguments {
         }
         if s.autoReconnectTunnel {
             args.append("+auto-reconnect")
+        }
+        if sdlClient {
+            // Своє вікно «The connection is being established» SDL малює дуже грубо —
+            // хід підключення й помилки показує IAP Connect.
+            args.append("-sdl-connection-dialog")
         }
         args.append("/log-level:WARN")
         return args

@@ -82,6 +82,22 @@ struct GCloudClient: Sendable {
 
 /// Витягує зрозуміле повідомлення про помилку зі stderr gcloud.
 enum GCloudErrorParser {
+    static let authExpiredMessage = "Термін дії входу gcloud минув — натисніть «Увійти»."
+
+    private static let authExpiredMarkers = [
+        "Reauthentication failed",
+        "Reauthentication required",
+        "There was a problem refreshing your current auth tokens",
+        "invalid_grant",
+        "invalid_rapt",
+        authExpiredMessage,
+    ]
+
+    /// Вивід gcloud (або вже перекладене повідомлення) означає, що потрібно увійти знову.
+    static func isAuthExpired(_ text: String) -> Bool {
+        authExpiredMarkers.contains { text.contains($0) }
+    }
+
     static func message(from stderr: String, exitCode: Int32) -> String {
         if stderr.contains("no longer supported by gcloud") || stderr.contains("compatible version of Python") {
             return "gcloud не запускається: потрібен Python 3.10+. Виконайте `~/google-cloud-sdk/install.sh --install-python true` або задайте CLOUDSDK_PYTHON."
@@ -89,8 +105,8 @@ enum GCloudErrorParser {
         if stderr.contains("You do not currently have an active account selected") {
             return "Немає активного акаунта gcloud — натисніть «Увійти»."
         }
-        if stderr.contains("Reauthentication failed") || stderr.contains("There was a problem refreshing your current auth tokens") {
-            return "Термін дії входу gcloud минув — натисніть «Увійти»."
+        if isAuthExpired(stderr) {
+            return authExpiredMessage
         }
 
         let lines = stderr

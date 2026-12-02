@@ -148,28 +148,39 @@ struct TunnelPanel: View {
                         .help("127.0.0.1:\(port) — для ручного підключення іншим клієнтом")
                     }
 
-                    if !rdpOpen {
-                        if tunnelState.isActive {
-                            Button(role: .destructive) {
-                                state.closeConnection(for: instance)
-                            } label: {
-                                Label("Закрити тунель", systemImage: "xmark.circle")
-                            }
-                            .controlSize(.large)
-                            .hoverLift()
-                        } else {
-                            Button {
-                                state.openTunnel(for: instance)
-                            } label: {
-                                Label("Тільки тунель", systemImage: "link")
-                            }
-                            .controlSize(.large)
-                            .hoverLift()
-                            .help("Відкрити тунель без запуску RDP-клієнта")
+                    if tunnelState.isActive {
+                        Button(role: .destructive) {
+                            state.closeTunnelOnly(for: instance)
+                        } label: {
+                            Label("Закрити тунель", systemImage: "xmark.circle")
                         }
+                        .controlSize(.large)
+                        .hoverLift()
+                        .help(rdpOpen
+                            ? "Закрити тільки тунель; RDP-клієнт лишиться відкритим, але сесія розірветься"
+                            : "Зупинити тунель")
+                    } else {
+                        Button {
+                            state.openTunnel(for: instance)
+                        } label: {
+                            Label("Тільки тунель", systemImage: "link")
+                        }
+                        .controlSize(.large)
+                        .hoverLift()
+                        .help("Відкрити тунель без запуску RDP-клієнта")
                     }
                 }
                 .animation(.spring(response: 0.3, dampingFraction: 0.8), value: rdpOpen)
+
+                let key = instance.key(project: state.selectedProjectID)
+                if rdpOpen, settings.backend == .freeRDP, state.freeRDPSessions.isStarting(key) {
+                    RDPProgressCard(instanceName: instance.name)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                if let error = state.rdpErrors[key] {
+                    RDPErrorCard(message: error) { state.dismissRDPError(for: instance) }
+                        .transition(.opacity)
+                }
 
                 switch settings.backend {
                 case .windowsApp where !WindowsAppLauncher.isInstalled:
@@ -211,5 +222,68 @@ struct StatusBadge: View {
             .padding(.vertical, 3)
             .background(color.opacity(0.18), in: Capsule())
             .foregroundStyle(color)
+    }
+}
+
+/// Перші секунди після запуску FreeRDP.
+private struct RDPProgressCard: View {
+    let instanceName: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ProgressView()
+                .controlSize(.small)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Запускаю FreeRDP для \(instanceName)…")
+                    .font(.callout.weight(.medium))
+                Text("Якщо підключитися не вдасться, причина з'явиться тут.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1)
+        }
+    }
+}
+
+/// Остання помилка RDP-клієнта (раніше її показував тільки діалог FreeRDP).
+private struct RDPErrorCard: View {
+    let message: String
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Не вдалося підключитися")
+                    .font(.callout.weight(.semibold))
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .hoverHighlight()
+            .help("Сховати")
+        }
+        .padding(12)
+        .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.red.opacity(0.25), lineWidth: 1)
+        }
     }
 }

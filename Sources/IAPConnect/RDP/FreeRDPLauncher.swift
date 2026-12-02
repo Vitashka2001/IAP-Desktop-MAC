@@ -18,10 +18,12 @@ enum FreeRDPOutcome: Equatable {
 @Observable
 final class FreeRDPSessions {
     struct Session: Identifiable {
-        let id = UUID()
+        let id: UUID
         let instance: InstanceKey
         let pid: Int32
         let startedAt: Date
+        /// Перші секунди після запуску (показуємо «Запускаю FreeRDP…»).
+        var isStarting = true
     }
 
     private(set) var sessions: [UUID: Session] = [:]
@@ -38,6 +40,11 @@ final class FreeRDPSessions {
 
     func count(for key: InstanceKey) -> Int {
         sessions.values.filter { $0.instance == key }.count
+    }
+
+    /// FreeRDP щойно запущено.
+    func isStarting(_ key: InstanceKey) -> Bool {
+        sessions.values.contains { $0.instance == key && $0.isStarting }
     }
 
     func launch(executable: URL, arguments: [String], instance key: InstanceKey) throws {
@@ -85,7 +92,8 @@ final class FreeRDPSessions {
         }
 
         processes[sessionID] = process
-        sessions[sessionID] = Session(instance: key, pid: process.processIdentifier, startedAt: Date())
+        sessions[sessionID] = Session(id: sessionID, instance: key, pid: process.processIdentifier, startedAt: Date())
+        markStarting(sessionID)
         log.info("[\(key.name)] FreeRDP: \(executable.lastPathComponent) \(FreeRDPArguments.redacted(arguments).joined(separator: " "))")
     }
 
@@ -104,6 +112,15 @@ final class FreeRDPSessions {
             outcome = .normal
         }
         onSessionEnded?(key, outcome)
+    }
+
+    /// FreeRDP не повідомляє, коли вхід завершено (своє вікно він відкриває ще до підключення),
+    /// тож стан «запуск» просто тримається кілька секунд; помилки приходять після завершення процесу.
+    private func markStarting(_ id: UUID) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            self?.sessions[id]?.isStarting = false
+        }
     }
 
     /// Закриває всі сесії однієї ВМ.

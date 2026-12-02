@@ -75,3 +75,21 @@ struct FreeRDPSessionOutcomeTests {
         #expect(!FreeRDPErrorParser.isAuthenticationFailure(""))
     }
 }
+
+@Suite("FreeRDP: вікно підключення та вхід gcloud")
+struct ConnectionDialogAndReauthTests {
+    @Test func sdlConnectionDialogDisabledOnlyForSDL() throws {
+        let sdl = try FreeRDPArguments.build(host: "127.0.0.1", port: 1, settings: ConnectionSettings(), password: nil, title: "t")
+        #expect(sdl.contains("-sdl-connection-dialog"))
+        let x = try FreeRDPArguments.build(host: "127.0.0.1", port: 1, settings: ConnectionSettings(), password: nil, title: "t", sdlClient: false)
+        #expect(!x.contains("-sdl-connection-dialog"))
+    }
+
+    @Test func detectsExpiredGCloudLogin() {
+        #expect(GCloudErrorParser.isAuthExpired("ERROR: (gcloud.compute.instances.list) There was a problem refreshing your current auth tokens: Reauthentication failed."))
+        #expect(GCloudErrorParser.isAuthExpired("google.auth.exceptions.RefreshError: ('invalid_grant: Bad Request')"))
+        #expect(GCloudErrorParser.message(from: "Reauthentication required.", exitCode: 1) == GCloudErrorParser.authExpiredMessage)
+        #expect(GCloudErrorParser.isAuthExpired(GCloudErrorParser.authExpiredMessage))
+        #expect(!GCloudErrorParser.isAuthExpired("ERROR: (gcloud.compute.instances.list) Some requests did not succeed: permission denied"))
+    }
+}

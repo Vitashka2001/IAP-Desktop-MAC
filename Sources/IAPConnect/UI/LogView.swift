@@ -107,11 +107,13 @@ struct LogView: View {
                 } label: {
                     Image(systemName: "doc.on.doc")
                 }
+                .hoverHighlight()
                 .help("Скопіювати видимі записи")
 
                 Button(action: saveToFile) {
                     Image(systemName: "square.and.arrow.down")
                 }
+                .hoverHighlight()
                 .help("Зберегти журнал у файл…")
 
                 if let fileURL = state.log.fileURL {
@@ -120,6 +122,7 @@ struct LogView: View {
                     } label: {
                         Image(systemName: "folder")
                     }
+                    .hoverHighlight()
                     .help("Показати файл журналу у Finder (\(fileURL.path))")
                 }
 
@@ -128,10 +131,10 @@ struct LogView: View {
                 } label: {
                     Image(systemName: "trash")
                 }
+                .hoverHighlight()
                 .help("Очистити журнал у вікні (файл журналу не змінюється)")
             }
             .buttonStyle(.borderless)
-            .hoverHighlight()
         }
     }
 
