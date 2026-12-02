@@ -1,60 +1,80 @@
-# IAP Connect
+<p align="center">
+  <img src="docs/images/icon.png" width="96" height="96" alt="">
+</p>
 
-Нативна macOS-програма для RDP-підключень до Windows-серверів у Google Cloud через
-**Identity-Aware Proxy (TCP forwarding)**: аналог IAP Desktop для Mac.
+<h1 align="center">IAP Connect</h1>
 
-Програма запускає `gcloud compute start-iap-tunnel` як дочірній процес, автоматично обирає
-вільний локальний порт і відкриває RDP-клієнт (Microsoft Windows App або FreeRDP) на `127.0.0.1:<порт>`.
+<p align="center">
+  Нативна macOS-програма для RDP до Windows-ВМ у Google Cloud через Identity-Aware Proxy.
+  <br>
+  <b>Українська</b> · <a href="README.en.md">English</a>
+</p>
 
-> Статус: **етап 4** — усі етапи специфікації реалізовано. Див. [дорожню карту](#дорожня-карта).
+<p align="center">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple">
+  <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white">
+  <img alt="Без залежностей" src="https://img.shields.io/badge/залежності-0-brightgreen">
+  <a href="LICENSE"><img alt="Ліцензія MIT" src="https://img.shields.io/badge/ліцензія-MIT-blue"></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/main_uk.png" width="820" alt="Головне вікно IAP Connect">
+</p>
+
+IAP Connect запускає `gcloud compute start-iap-tunnel` як дочірній процес, сам обирає вільний локальний
+порт і відкриває RDP-клієнт (Microsoft Windows App або FreeRDP) на `127.0.0.1:<порт>`. ВМ не потрібна
+зовнішня IP-адреса, а відкривати RDP в інтернет не треба: доступ контролюють IAM і IAP.
+
+## Зміст
+
+- [Можливості](#можливості)
+- [Початок роботи](#початок-роботи)
+- [Що має налаштувати адміністратор GCP](#що-має-налаштувати-адміністратор-gcp)
+- [Як часто доведеться входити в Google знову](#як-часто-доведеться-входити-в-google-знову)
+- [Використання](#використання)
+- [Безпека](#безпека)
+- [Розв'язання проблем](#розвязання-проблем)
+- [Розробка](#розробка)
+- [Ліцензія](#ліцензія)
 
 ## Можливості
 
-- Автопошук `gcloud` (`/opt/homebrew/bin`, `/usr/local/bin`, `~/google-cloud-sdk/bin`), шлях можна вказати вручну.
-- Активний акаунт gcloud, вхід через `gcloud auth login`, перемикання між акаунтами.
-- Вибір проєкту (зі списку або ввести ID вручну), список ВМ зі статусом, зоною та ОС.
-- IAP-тунель: вільний порт від 13389, слухає тільки 127.0.0.1. Готовність визначається
-  за stderr gcloud («Listening on port») з резервною TCP-перевіркою і таймаутом.
-- **Автоперепідключення:** якщо процес тунелю впав після підключення, він перезапускається на тому самому
-  порту з затримками 1, 2, 5, 10 с (далі по 10 с, до 30 спроб поспіль). Лічильник перепідключень видно в UI.
-- Кілька тунелів до різних ВМ одночасно, розділ «Активні тунелі» в бічній панелі (зокрема з інших проєктів),
-  кількість активних тунелів на іконці в Dock.
-- Під час виходу з програми програма просить підтвердження, якщо є активні тунелі, і завершує всі процеси gcloud
-  (також на SIGTERM/SIGINT/SIGHUP). Тунелі, що лишилися після аварійного завершення, прибираються під час наступного запуску.
-- Запуск **Windows App** через тимчасовий `.rdp` (без пароля, права 0600, видаляється після запуску).
-- Налаштування підключення окремо для кожної ВМ (вкладка «Налаштування підключення»): облікові дані,
-  автовхід, таймаут, порт, роздільність, глибина кольору, панель підключення, звук, мікрофон, буфер обміну,
-  папка, принтери, поєднання клавіш Windows, NLA, автоперепідключення.
-- Паролі зберігаються тільки в macOS Keychain (ключ: проєкт/ВМ/користувач).
-- **FreeRDP** (`sdl-freerdp` з Homebrew) зі справжнім автовходом. Усі аргументи, включно з паролем,
-  передаються через stdin (`/args-from:stdin`), тому в `ps` видно тільки `sdl-freerdp /args-from:stdin`.
-  Помилки входу (невірний пароль, заблокований акаунт, NLA) пояснюються в журналі.
-  Якщо пароль не збережено або сервер його відхилив, IAP Connect показує власне вікно входу
-  (з опцією «Запам'ятати пароль у Keychain») замість стандартного діалогу FreeRDP.
-- Кнопка **Відкрити RDP** після запуску стає **Закрити RDP**: закриває тунель і клієнт — вікно FreeRDP
-  або всю Windows App (якщо через неї не відкриті інші наші ВМ). Якщо закрити вікно FreeRDP чи вийти
-  з Windows App самому, тунель теж закривається.
-- Журнал подій з часом: фільтр (події / усе з виводом gcloud / тільки проблеми), копіювання, збереження у файл.
-  Журнал також пишеться в `~/Library/Logs/IAPConnect/iapconnect.log` (ротація при 5 МБ).
-- Пошук ВМ (⌘F, Esc — очистити), гарячі клавіші: ⌘R — оновити, ⌘↩ — відкрити RDP, ⌥⌘↩ — тільки тунель, ⇧⌘W — закрити RDP / тунель.
-- Ефекти наведення: кнопки при наведенні курсора відкидають м'яку тінь.
-- Журнал унизу вікна можна розтягнути за розділювач (подвійний клік — типова висота).
-- **Мови інтерфейсу:** українська та англійська. За замовчуванням — як у системі; змінити можна
-  в Налаштуваннях (⌘,) → «Мова», після чого програма пропонує перезапуск.
-- Якщо вхід gcloud прострочено (наприклад, через політику сесій Google Workspace), у футері акаунта
-  з'являється кнопка **Увійти знову**.
+- **Початок роботи** — покроковий чекліст при першому запуску: gcloud, вхід у Google, проєкт, RDP-клієнт.
+  Виконані кроки позначаються самі. Також доступний із меню **Довідка → Початок роботи**.
+- Автопошук `gcloud` (`/opt/homebrew/bin`, `/usr/local/bin`, `~/google-cloud-sdk/bin`) або власний шлях.
+- Вхід через `gcloud auth login`, перемикання між акаунтами, **попередження про прострочений вхід**
+  (банер «Увійти знову», підстрибування іконки в Dock).
+- Вибір проєкту зі списку або за ID, список ВМ зі статусом, зоною, ОС і пошуком (⌘F).
+- IAP-тунель тільки на `127.0.0.1`, вільний порт від 13389, **автоперепідключення** (1, 2, 5, 10 с…,
+  до 30 спроб поспіль), кілька тунелів до різних ВМ одночасно, лічильник на іконці в Dock.
+- Два RDP-клієнти:
+  - **Windows App** від Microsoft — через тимчасовий `.rdp` (без пароля, видаляється за 30 с);
+  - **FreeRDP** (`sdl-freerdp`) — зі справжнім автовходом: пароль із Keychain передається через stdin,
+    у `ps` його не видно. Якщо пароля немає або сервер його відхилив — власне вікно входу.
+- Налаштування для кожної ВМ: облікові дані, роздільність, глибина кольору, звук, мікрофон, буфер обміну,
+  папка, принтери, NLA тощо. Паролі — тільки в macOS Keychain.
+- **Відкрити RDP** ⇄ **Закрити RDP**: закриває і тунель, і клієнт. Закрили вікно RDP самі — тунель теж закриється.
+- Журнал подій із фільтрами, копіюванням і збереженням у файл; дубль у `~/Library/Logs/IAPConnect/`.
+- Українська та англійська мови (за системною мовою або вибором у Налаштуваннях).
+- Жодних сторонніх залежностей: лише системні фреймворки. Збирається без Xcode.
 
-## Вимоги
+## Початок роботи
 
-- macOS 14 Sonoma або новіша.
-- [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) з Python 3.10+.
-- Роль **IAP-secured Tunnel User** (`roles/iap.tunnelResourceAccessor`) на проєкт або ВМ.
-- Правило файрволу GCP, що пускає `35.235.240.0/20` на TCP 3389.
-- [Windows App](https://apps.apple.com/app/windows-app/id1295203466) від Microsoft (бекенд за замовчуванням)
-  та/або FreeRDP: `brew install freerdp` (використовується `sdl-freerdp`, XQuartz не потрібен).
-- Для збірки: Command Line Tools (`xcode-select --install`) зі Swift 6. Xcode **не** потрібен.
+<p align="center">
+  <img src="docs/images/start_uk.png" width="720" alt="Екран «Початок роботи»">
+</p>
 
-### Встановлення gcloud без Homebrew
+### 1. Що потрібно
+
+| | Навіщо | Як встановити |
+|---|---|---|
+| macOS 14 Sonoma або новіша | | |
+| Command Line Tools зі Swift 6 | збірка програми (Xcode **не** потрібен) | `xcode-select --install` |
+| [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) | вхід, список ВМ, тунелі | `brew install --cask gcloud-cli` |
+| RDP-клієнт: [Windows App](https://apps.apple.com/app/windows-app/id1295203466) **або** FreeRDP | саме підключення | App Store / `brew install freerdp` |
+
+<details>
+<summary>gcloud без Homebrew</summary>
 
 ```bash
 curl -fsSLO https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-darwin-arm.tar.gz
@@ -62,86 +82,159 @@ tar -xzf google-cloud-cli-darwin-arm.tar.gz -C ~
 ~/google-cloud-sdk/install.sh --install-python true --usage-reporting false --path-update true
 ```
 
-`--install-python true` ставить сумісний Python (потрібен пароль sudo). Системний Python 3.9 gcloud уже не підтримує.
+`--install-python true` ставить сумісний Python (gcloud потребує 3.10+; системний Python 3.9 не підходить).
+Для Intel-Mac замініть `darwin-arm` на `darwin-x86_64`.
+</details>
 
-## Збірка та запуск
+### 2. Збірка та встановлення
 
 ```bash
-make signing     # один раз: локальний сертифікат для стабільного підпису (див. нижче)
-make test        # тести (Swift Testing)
-make test-freerdp # перевірка аргументів на справжньому sdl-freerdp (~20 с)
-make app         # build/IAP Connect.app (release)
-make run         # debug-збірка + запуск
-make install     # копіює .app в ~/Applications
+git clone https://github.com/Vitashka2001/IAP-Desktop-MAC.git
+cd IAP-Desktop-MAC
+make signing   # один раз: локальний сертифікат, щоб macOS пам'ятала доступ до Keychain (необов'язково)
+make install   # збирає release-версію і копіює її в ~/Applications
+open ~/Applications/"IAP Connect.app"
 ```
 
-Або напряму: `swift build`, `swift test`, `scripts/build-app.sh`.
+Програма зібрана на вашому Mac, тож Gatekeeper її не блокує (вона не завантажена з інтернету).
+Про `make signing` — у розділі [Розробка](#підпис-і-доступ-до-keychain).
+
+### 3. Перший запуск
+
+Програма покаже екран **Початок роботи**:
+
+1. **Google Cloud CLI** — позначиться сам, якщо gcloud знайдено. Ні — команда для встановлення,
+   кнопки «Вказати шлях…» і «Перевірити знову».
+2. **Вхід у Google** — «Увійти через браузер» запускає `gcloud auth login`. Увійдіть акаунтом, якому
+   видано доступ до проєкту з ВМ.
+3. **Проєкт** — оберіть зі списку або введіть ID (як у Google Cloud Console) у полі вгорі бічної панелі.
+4. **RDP-клієнт** — позначиться, якщо встановлено Windows App або FreeRDP.
+
+Далі оберіть ВМ ліворуч і натисніть **Відкрити RDP** (⌘↩).
+
+## Що має налаштувати адміністратор GCP
+
+Один раз на проєкт (або попросіть адміністратора):
+
+```bash
+PROJECT=my-project-123456
+USER_EMAIL=you@example.com
+
+# Доступ до тунелю IAP і перегляд ВМ
+gcloud projects add-iam-policy-binding "$PROJECT" \
+  --member="user:$USER_EMAIL" --role="roles/iap.tunnelResourceAccessor"
+gcloud projects add-iam-policy-binding "$PROJECT" \
+  --member="user:$USER_EMAIL" --role="roles/compute.viewer"
+
+# Пускати RDP тільки з адрес IAP
+gcloud compute firewall-rules create allow-rdp-from-iap --project="$PROJECT" \
+  --network=default --direction=INGRESS --action=allow \
+  --rules=tcp:3389 --source-ranges=35.235.240.0/20
+```
+
+Роль тунелю можна видати й на окрему ВМ, а не на весь проєкт. Детальніше:
+[IAP TCP forwarding](https://cloud.google.com/iap/docs/using-tcp-forwarding).
+
+## Як часто доведеться входити в Google знову
+
+- **Токен доступу** живе годину, але gcloud оновлює його сам — нічого робити не треба.
+- **Сам вхід** (`gcloud auth login`) зазвичай діє місяцями. Він закінчується раніше, якщо:
+  - адміністратор Google Workspace / Cloud Identity увімкнув
+    [Google Cloud session control](https://support.google.com/a/answer/9368756) — тоді вхід діє заданий час
+    (від 1 до 24 годин);
+  - змінено пароль, доступ відкликано, або акаунтом не користувалися ~6 місяців.
+
+Що робить IAP Connect:
+
+- кожні 10 хвилин і щоразу, коли ви повертаєтеся у вікно, тихо перевіряє вхід
+  (`gcloud auth print-access-token --format=none` — токен нікуди не виводиться);
+- також розпізнає прострочений вхід у будь-якій помилці gcloud і у виводі тунелів;
+- щойно вхід прострочено — **оранжевий банер «Потрібно увійти в Google знову»** з кнопкою «Увійти знову»,
+  та сама кнопка в футері акаунта, запис у журналі й підстрибування іконки в Dock.
+
+<p align="center">
+  <img src="docs/images/reauth_uk.png" width="720" alt="Банер повторного входу">
+</p>
+
+Уже відкриті RDP-сесії можуть працювати до розриву з'єднання, але нові тунелі без повторного входу не відкриються.
+
+## Використання
+
+- **Відкрити RDP** (⌘↩) — піднімає тунель і запускає клієнт, обраний для ВМ.
+- **Тільки тунель** (⌥⌘↩) — тунель без клієнта; **Скопіювати адресу** дає `127.0.0.1:<порт>` для іншого клієнта.
+- **Закрити RDP** (⇧⌘W) — закриває клієнт (вікно FreeRDP або всю Windows App, якщо в ній немає інших наших сесій)
+  і тунель. **Закрити тунель** — лише процес gcloud.
+- Вкладка **Налаштування підключення** — параметри вибраної ВМ, **Зберегти** (⌘S).
+  Порожнє поле пароля означає «не змінювати збережений».
+- ⌘F — пошук ВМ, ⌘R — оновити список, ⌃⌘S — бічна панель, ⌘, — налаштування (шляхи, мова).
+
+## Безпека
+
+- Паролі зберігаються **тільки** в macOS Keychain (service `io.github.vitashka2001.iapconnect.rdp`,
+  account `проєкт/ВМ/користувач`) і ніколи не пишуться у файли, журнал чи `.rdp`.
+- FreeRDP отримує всі аргументи через stdin (`/args-from:stdin`): у списку процесів видно лише
+  `sdl-freerdp /args-from:stdin`.
+- Тимчасові `.rdp` — у `$TMPDIR/IAPConnect/<uuid>/` з правами 0700/0600, без пароля; видаляються за 30 с,
+  під час виходу й під час наступного запуску.
+- Налаштування — `~/Library/Application Support/IAPConnect/` (`preferences.json`, `connections.json`, права 0600).
+- Тунель слухає тільки `127.0.0.1`. Перевірка входу не виводить токен навіть у пам'ять програми.
+- `authentication level:i:0` у `.rdp`: клієнт підключається до `127.0.0.1`, тож ім'я в сертифікаті ВМ
+  ніколи б не збіглося. Кінцеву точку автентифікує IAP (TLS до Google + IAM).
+
+Повідомити про вразливість — [SECURITY.md](SECURITY.md).
+
+## Розв'язання проблем
+
+| Симптом | Причина й рішення |
+|---|---|
+| «gcloud не запускається: потрібен Python 3.10+» | `~/google-cloud-sdk/install.sh --install-python true` або встановіть через Homebrew. |
+| Тунель: `4033: not authorized` | Немає ролі `roles/iap.tunnelResourceAccessor`. |
+| Тунель: `4003: failed to connect to backend` | ВМ вимкнена або файрвол не пускає `35.235.240.0/20` на 3389. |
+| Список ВМ: `Required 'compute.instances.list' permission` | Немає ролі `roles/compute.viewer` або хибний ID проєкту. |
+| Після оновлення програми macOS питає доступ до Keychain | Підпис змінився — натисніть **Завжди дозволяти** один раз. |
+| Windows App просить пароль | macOS не дозволяє передати пароль через `.rdp`. Для автовходу оберіть FreeRDP. |
+
+Детальний журнал: фільтр **Усе (з виводом gcloud)** у журналі подій, або
+`IAPCONNECT_LOG_STDERR=1 ~/Applications/"IAP Connect.app"/Contents/MacOS/IAPConnect`.
+
+## Розробка
+
+```bash
+make test          # тести (Swift Testing)
+make test-freerdp  # перевірка аргументів на справжньому sdl-freerdp (~20 с)
+make app           # build/IAP Connect.app (release)
+make run           # debug-збірка + запуск
+make install       # копіює .app в ~/Applications
+```
+
+### Структура
+
+```
+Sources/IAPConnect/
+├── App/        точка входу, AppDelegate (завершення тунелів), AppState, мова, демо-режим
+├── GCloud/     пошук gcloud, запуск процесів, моделі JSON, розбір помилок
+├── Tunnel/     IAPTunnel (процес + стан), TunnelManager, PortAllocator, розбір stderr
+├── RDP/        генерація .rdp і запуск Windows App; аргументи, пошук і сесії FreeRDP
+├── Settings/   ConnectionSettings (по ВМ), AppPreferences, JSON-сховище, Keychain
+├── Logging/    журнал подій
+└── UI/         SwiftUI-представлення (зокрема «Початок роботи»)
+Tests/IAPConnectTests/   модульні тести + інтеграційні тести тунелю з фейковим gcloud
+Resources/en.lproj/      англійська локалізація
+scripts/                 збірка .app, локальний сертифікат, генерація іконки
+```
 
 ### Підпис і доступ до Keychain
 
 macOS прив'язує дозвіл на читання пароля з Keychain до підпису програми. Ad-hoc підпис змінюється
-з кожною збіркою, тому після кожного оновлення знову з'являвся б запит доступу.
-`make signing` (`scripts/setup-signing.sh`) один раз створює самопідписаний сертифікат
-«IAP Connect Local Signing» в окремому keychain `~/Library/Keychains/iapconnect-signing.keychain-db`
-(пароль до нього лежить у login keychain). Після цього `make app` підписує програму цим сертифікатом,
-і «Завжди дозволяти» в діалозі Keychain запам'ятовується назавжди. Налаштовувати довіру до сертифіката
-не потрібно. Стан: `scripts/setup-signing.sh --status`, видалення: `--remove`.
-Без сертифіката збірка підписується ad-hoc.
+з кожною збіркою. `make signing` (`scripts/setup-signing.sh`) один раз створює самопідписаний сертифікат
+«IAP Connect Local Signing» в окремому keychain; після цього `make app` підписує ним програму.
+Для несистемних сертифікатів macOS однаково прив'язує доступ до хешу коду, тож після кожного оновлення
+буде **один** запит Keychain. Стан: `scripts/setup-signing.sh --status`, видалення: `--remove`.
 
-### Діагностика
+### Без Xcode
 
-```bash
-IAPCONNECT_LOG_STDERR=1 "build/IAP Connect.app/Contents/MacOS/IAPConnect"
-```
-
-дублює журнал подій у термінал.
-
-## Використання
-
-1. Запустіть програму. Якщо gcloud не знайдено, вкажіть шлях у **Налаштуваннях** (⌘,).
-2. Внизу бічної панелі натисніть **Увійти**: відкриється браузер для `gcloud auth login`.
-3. Оберіть проєкт у меню (˅) або введіть його ID і натисніть Enter.
-4. Оберіть ВМ і натисніть **Відкрити RDP**. Програма підніме тунель і відкриє Windows App.
-   **Тільки тунель** відкриває тунель без клієнта (наприклад, щоб підключитися вручну до `127.0.0.1:<порт>`).
-5. **Закрити RDP** закриває тунель і RDP-клієнт; **Закрити тунель** зупиняє тільки процес gcloud.
-   Для FreeRDP при першому читанні пароля macOS спитає дозвіл на доступ до Keychain: натисніть **Завжди дозволяти**.
-6. Вкладка **Налаштування підключення** задає параметри для вибраної ВМ, кнопка **Зберегти** (⌘S) їх застосовує.
-   Порожнє поле пароля означає «не змінювати збережений».
-
-## Безпека
-
-- Паролі ніколи не пишуться у файли налаштувань і в `.rdp`. Вони зберігаються тільки в macOS Keychain:
-  generic password, service `io.github.vitashka2001.iapconnect.rdp`, account `проєкт/ВМ/користувач`.
-  У «Keychain Access» записи називаються «IAP Connect — <ВМ> (<користувач>)».
-- Налаштування: `~/Library/Application Support/IAPConnect/` — `preferences.json` і `connections.json` (права 0600).
-  Пошкоджений `connections.json` не перезаписується: його буде збережено як `connections.broken-<час>.json`.
-- Тимчасові `.rdp`: `$TMPDIR/IAPConnect/<uuid>/` (0700/0600). Видаляються через 30 с після запуску, під час виходу та під час наступного старту.
-- Тунель слухає тільки `127.0.0.1`.
-- `authentication level:i:0` у `.rdp`: RDP-клієнт підключається до `127.0.0.1`, тож ім'я в сертифікаті
-  ВМ ніколи не збіглося б. Кінцеву точку вже автентифікує IAP (TLS до Google + IAM).
-
-## Структура
-
-```
-Sources/IAPConnect/
-├── App/        точка входу, AppDelegate (завершення тунелів), AppState
-├── GCloud/     пошук gcloud, запуск процесів, моделі JSON, розбір помилок
-├── Tunnel/     IAPTunnel (процес + стан), TunnelManager, PortAllocator, розбір stderr
-├── RDP/        генерація .rdp і запуск Windows App; аргументи, пошук і сесії FreeRDP
-├── Settings/   ConnectionSettings (по ВМ), AppPreferences, JSON-сховище
-├── Logging/    журнал подій
-└── UI/         SwiftUI-представлення
-Tests/IAPConnectTests/   модульні тести + інтеграційні тести тунелю з фейковим gcloud
-Resources/en.lproj/      англійська локалізація (Localizable.strings)
-scripts/build-app.sh     збірка .app без Xcode
-scripts/setup-signing.sh локальний сертифікат для стабільного підпису
-scripts/make-icon.swift  генерація Resources/AppIcon.icns
-```
-
-### Примітка для розробки без Xcode
-
-У SDK macOS 27 атрибут `@State` у SwiftUI реалізований як макрос (`SwiftUIMacros`), плагіна якого немає
-в Command Line Tools. Тому в цьому проєкті стан представлень оголошується явно:
+У SDK macOS 27 атрибут `@State` реалізований як макрос, плагіна якого немає в Command Line Tools,
+тому стан представлень оголошується явно:
 
 ```swift
 private let draftState = State(initialValue: "")
@@ -152,31 +245,32 @@ private var draft: String {
 // прив'язка: draftState.projectedValue
 ```
 
-З тієї ж причини не використовується `#Preview`. `@Observable`, `@Bindable` і `@Environment` працюють як звичайно.
+З тієї ж причини немає `#Preview`. `Package.swift` явно підключає плагін `TestingMacros`, якщо Swift Build
+його не передає.
 
 ### Локалізація
 
-Усі рядки інтерфейсу й журналу написані українською й обгорнуті в `String(localized: "…")` — український
-текст і є ключем. Переклади — у `Resources/en.lproj/Localizable.strings`. Інтерполяції стають специфікаторами:
-`String` → `%@`, `Int` → `%lld`, `UInt16` (порт) → `%u`, `Int32` (код виходу) → `%d`. Тест
-`LocalizationTests` перевіряє, що кожен рядок без інтерполяції має переклад і що специфікатори збігаються.
-Перевірити англійську без зміни системної мови:
-`"build/IAP Connect.app/Contents/MacOS/IAPConnect" -AppleLanguages "(en)"`.
-Під `swift run` і в тестах бандла немає, тому там завжди українська.
+Рядки в коді — українською в `String(localized: "…")`; український текст і є ключем. Переклади —
+у `Resources/en.lproj/Localizable.strings`. Інтерполяції: `String` → `%@`, `Int` → `%lld`,
+`UInt16` → `%u`, `Int32` → `%d`. `LocalizationTests` перевіряє, що переклад є і специфікатори збігаються.
+Перевірити англійську: `"build/IAP Connect.app/Contents/MacOS/IAPConnect" -AppleLanguages "(en)"`.
 
-Друга особливість CLT: система збірки Swift Build час від часу не передає компілятору плагін `TestingMacros`,
-і тести падають з оманливою помилкою «plugin for module 'TestingMacros' not found» у випадковому файлі.
-`Package.swift` явно підключає цей плагін (`-load-plugin-library`), якщо файл існує. З Xcode прапорець не додається.
+### Debug-збірка
 
-## Дорожня карта
+| Змінна середовища | Дія |
+|---|---|
+| `IAPCONNECT_DEBUG_GCLOUD=/шлях/до/gcloud` | демо-режим: інший gcloud, справжні налаштування не чіпаються |
+| `IAPCONNECT_DEBUG_APPEARANCE=dark` | темна тема |
+| `IAPCONNECT_DEBUG_FORCE_HOVER=1` | показати всі ефекти наведення |
+| `IAPCONNECT_DEBUG_HOOKS=1` | керування через distributed notifications (див. `IAPConnectApp.swift`) |
 
-- [x] **Етап 1 — MVP:** gcloud, акаунт, список ВМ, старт/стоп тунелю, `.rdp` і Windows App.
-- [x] **Етап 2:** налаштування підключення для кожної ВМ + Keychain.
-- [x] **Етап 3:** бекенд FreeRDP з автологіном.
-- [x] **Етап 4:** автоперепідключення тунелю, розширений журнал, кілька тунелів, полірування UI.
+Скріншоти в README зроблені в демо-режимі з вигаданими даними.
 
-Повна специфікація: [SPEC.md](SPEC.md).
+Історія змін — [CHANGELOG.md](CHANGELOG.md), початкова специфікація — [SPEC.md](SPEC.md).
 
----
+## Ліцензія
 
-© 2026 Vitashka2001.
+[MIT](LICENSE) © 2026 Vitashka2001.
+
+IAP Connect — незалежний проєкт і не пов'язаний із Google чи Microsoft. Google Cloud, Identity-Aware Proxy
+та Windows — торгові марки відповідних власників.

@@ -8,6 +8,8 @@ final class TunnelManager {
     private(set) var tunnels: [InstanceKey: IAPTunnel] = [:]
 
     @ObservationIgnored private let log: EventLog
+    /// Вивід тунелю свідчить про прострочений вхід gcloud.
+    @ObservationIgnored var onAuthProblem: (@MainActor (String) -> Void)?
 
     init(log: EventLog) {
         self.log = log
@@ -42,6 +44,7 @@ final class TunnelManager {
             autoReconnect: settings.autoReconnectTunnel,
             gcloud: gcloud,
             log: log,
+            onAuthProblem: { [weak self] message in self?.onAuthProblem?(message) },
             portProvider: { [weak self] preferred in
                 self?.reservePort(preferred: preferred, for: key)
             }

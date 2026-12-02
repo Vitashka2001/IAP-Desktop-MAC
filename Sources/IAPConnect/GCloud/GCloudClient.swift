@@ -44,6 +44,12 @@ struct GCloudClient: Sendable {
         try await run(["auth", "login", "--brief"], timeout: 600)
     }
 
+    /// Перевіряє, що вхід ще дійсний: gcloud за потреби оновлює токен доступу.
+    /// `--format=none` — токен не потрапляє навіть у наш stdout.
+    func checkAuth() async throws {
+        try await run(["auth", "print-access-token", "--format=none"], timeout: 60)
+    }
+
     func setActiveAccount(_ account: String) async throws {
         try await run(["config", "set", "account", account])
     }
@@ -90,6 +96,7 @@ enum GCloudErrorParser {
         "There was a problem refreshing your current auth tokens",
         "invalid_grant",
         "invalid_rapt",
+        "does not have any valid credentials",
         authExpiredMessage,
     ]
 

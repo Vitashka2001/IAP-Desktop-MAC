@@ -15,6 +15,9 @@ struct IAPConnectApp: App {
         }
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .help) {
+                GetStartedMenuItem()
+            }
             CommandGroup(replacing: .sidebar) {
                 Button(state.isSidebarVisible ? String(localized: "Сховати бічну панель") : String(localized: "Показати бічну панель")) {
                     state.toggleSidebar()
@@ -59,9 +62,28 @@ struct IAPConnectApp: App {
             }
         }
 
+        Window(String(localized: "Початок роботи"), id: GetStartedMenuItem.windowID) {
+            GetStartedView()
+                .environment(state)
+                .frame(minWidth: 560, idealWidth: 680, minHeight: 520, idealHeight: 760)
+        }
+        .windowResizability(.contentMinSize)
+
         Settings {
             AppSettingsView()
                 .environment(state)
+        }
+    }
+}
+
+/// Пункт меню «Довідка → Початок роботи».
+private struct GetStartedMenuItem: View {
+    static let windowID = "getStarted"
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button(String(localized: "Початок роботи")) {
+            openWindow(id: Self.windowID)
         }
     }
 }

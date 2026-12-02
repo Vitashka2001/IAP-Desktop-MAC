@@ -90,6 +90,11 @@ final class AppState {
     private(set) var rdpErrors: [InstanceKey: String] = [:]
     /// gcloud повідомив, що термін дії входу минув (політика організації, зміна пароля тощо).
     private(set) var needsReauth = false
+    /// Коли востаннє перевіряли, що вхід gcloud дійсний.
+    private(set) var lastAuthCheck: Date?
+    /// Збільшується, коли програма повертається на передній план: щоб «Початок роботи» перевірив,
+    /// чи не встановили тим часом Windows App або FreeRDP.
+    private(set) var environmentRevision = 0
     /// Поточний запит облікових даних (показується як аркуш у головному вікні).
     private(set) var credentialsRequest: CredentialsRequest?
     /// Збільшується після кожного збереження налаштувань — щоб відкрита вкладка налаштувань перечитала їх.
@@ -100,6 +105,15 @@ final class AppState {
     @ObservationIgnored private var didBootstrap = false
     @ObservationIgnored private var instancesLoadToken = 0
     @ObservationIgnored private var credentialsContinuation: CheckedContinuation<CredentialsResponse?, Never>?
+    @ObservationIgnored private var authMonitorTask: Task<Void, Never>?
+    @ObservationIgnored private var isCheckingAuth = false
+
+    /// Як часто перевіряти вхід у фоні. Токен доступу живе годину, gcloud оновлює його сам;
+    /// перевірка ловить випадки, коли оновити вже не можна (політика сесій Google Workspace,
+    /// зміна пароля, відкликаний доступ).
+    static let authCheckInterval: Duration = .seconds(10 * 60)
+    /// Повернення на передній план перевіряє вхід не частіше, ніж раз на цей проміжок.
+    static let authCheckOnActivateInterval: TimeInterval = 2 * 60
 
     init(keychain: KeychainStore = .default) {
         tunnels = TunnelManager(log: log)
@@ -108,11 +122,14 @@ final class AppState {
         preferencesStore = try? JSONFileStore<AppPreferences>(fileName: "preferences.json")
 
         connectionStore = Self.makeConnectionStore(log: log)
+        tunnels.onAuthProblem = { [weak self] message in
+            self?.noteAuthProblem(message)
+        }
         freeRDPSessions.onSessionEnded = { [weak self] key, outcome in
             self?.freeRDPSessionEnded(key, outcome: outcome)
         }
         do {
-            preferences = try preferencesStore?.load() ?? AppPreferences()
+            preferences = DemoMode.isActive ? AppPreferences() : try preferencesStore?.load() ?? AppPreferences()
         } catch {
             log.warning(String(localized: "Не вдалося прочитати preferences.json: \(error.localizedDescription)"))
         }
@@ -124,9 +141,11 @@ final class AppState {
         guard !didBootstrap else { return }
         didBootstrap = true
         observeWindowsApp()
+        observeActivation()
         log.info(String(localized: "IAP Connect \(Self.appVersion) запущено"))
         await cleanUpOrphanTunnels()
         await reloadGCloud()
+        startAuthMonitor()
     }
 
     /// Пошук gcloud → перевірка → акаунти → проєкти → ВМ.
@@ -134,7 +153,7 @@ final class AppState {
         gcloudStatus = .searching
         client = nil
 
-        switch GCloudLocator.locate(customPath: preferences.gcloudPath) {
+        switch GCloudLocator.locate(customPath: DemoMode.gcloudPath ?? preferences.gcloudPath) {
         case .notFound:
             gcloudStatus = .notFound
             log.error(String(localized: "gcloud не знайдено. Вкажіть шлях у Налаштуваннях (⌘,)."))
@@ -148,8 +167,9 @@ final class AppState {
             do {
                 let version = try await candidate.version()
                 client = candidate
-                gcloudStatus = .ready(path: url.path, version: version)
-                log.info("gcloud \(version): \(url.path)")
+                let shownPath = DemoMode.isActive ? DemoMode.shownGCloudPath : url.path
+                gcloudStatus = .ready(path: shownPath, version: version)
+                log.info("gcloud \(version): \(shownPath)")
             } catch {
                 gcloudStatus = .broken(path: url.path, message: error.localizedDescription)
                 log.error(String(localized: "gcloud не працює (\(url.path)): \(error.localizedDescription)"))
@@ -158,6 +178,7 @@ final class AppState {
         }
 
         await refreshAccounts()
+        Task { await checkAuth() }
         await loadProjects()
 
         if selectedProjectID.isEmpty {
@@ -225,7 +246,8 @@ final class AppState {
             }
             do {
                 try await client.login()
-                needsReauth = false
+                setNeedsReauth(false)
+                lastAuthCheck = Date()
                 log.success(String(localized: "Вхід виконано"))
                 await refreshAccounts()
                 await loadProjects()
@@ -241,7 +263,63 @@ final class AppState {
     /// Помилка означає прострочений вхід gcloud — показати кнопку повторного входу.
     func noteAuthProblem(_ message: String) {
         if GCloudErrorParser.isAuthExpired(message) {
-            needsReauth = true
+            setNeedsReauth(true)
+        }
+    }
+
+    private func setNeedsReauth(_ value: Bool) {
+        guard value != needsReauth else { return }
+        needsReauth = value
+        if value {
+            log.warning(String(localized: "Термін дії входу Google минув — натисніть «Увійти знову». Нові підключення не відкриються до повторного входу."))
+            // Підстрибування іконки в Dock, якщо програма у фоні (без дозволу на сповіщення).
+            NSApp.requestUserAttention(.informationalRequest)
+        }
+    }
+
+    /// Чи дійсний ще вхід gcloud. Помилка мережі не вважається простроченим входом.
+    func checkAuth() async {
+        guard let client, activeAccount != nil, !isCheckingAuth, !isLoggingIn else { return }
+        isCheckingAuth = true
+        defer { isCheckingAuth = false }
+        do {
+            try await client.checkAuth()
+            lastAuthCheck = Date()
+            setNeedsReauth(false)
+        } catch {
+            lastAuthCheck = Date()
+            noteAuthProblem(error.localizedDescription)
+        }
+    }
+
+    private func startAuthMonitor() {
+        authMonitorTask?.cancel()
+        authMonitorTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.authCheckInterval)
+                guard !Task.isCancelled else { return }
+                await self?.checkAuth()
+            }
+        }
+    }
+
+    private func observeActivation() {
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                AppState.shared.applicationDidBecomeActive()
+            }
+        }
+    }
+
+    private func applicationDidBecomeActive() {
+        environmentRevision += 1
+        let stale = lastAuthCheck.map { Date().timeIntervalSince($0) > Self.authCheckOnActivateInterval } ?? true
+        if stale {
+            Task { await checkAuth() }
         }
     }
 
@@ -254,7 +332,9 @@ final class AppState {
         do {
             try await client.setActiveAccount(account)
             log.info(String(localized: "Перемкнуто на акаунт \(account)"))
+            setNeedsReauth(false)
             await refreshAccounts()
+            Task { await checkAuth() }
             await loadProjects()
             await refreshInstances()
         } catch {
@@ -289,7 +369,8 @@ final class AppState {
     }
 
     func refreshInstances() async {
-        guard let client, !selectedProjectID.isEmpty else { return }
+        // Без акаунта gcloud однаково відмовить; «Початок роботи» підкаже, що спершу треба увійти.
+        guard let client, !selectedProjectID.isEmpty, activeAccount != nil else { return }
         instancesLoadToken += 1
         let token = instancesLoadToken
         isLoadingInstances = true
@@ -510,6 +591,22 @@ final class AppState {
 
     var freeRDPExecutable: URL? {
         FreeRDPLocator.locate(customPath: preferences.freeRDPPath)
+    }
+
+    /// Встановлено хоча б один RDP-клієнт (перевіряється заново після повернення в програму).
+    var hasRDPClient: Bool {
+        _ = environmentRevision
+        return WindowsAppLauncher.isInstalled || freeRDPExecutable != nil
+    }
+
+    /// Усі кроки «Початку роботи» виконано.
+    var isSetupComplete: Bool {
+        gcloudStatus.isReady
+            && activeAccount != nil
+            && !needsReauth
+            && !selectedProjectID.isEmpty
+            && instancesError == nil
+            && hasRDPClient
     }
 
     /// Запускає FreeRDP. Якщо пароля немає (або сервер його відхилив) — спершу показує
@@ -784,6 +881,7 @@ final class AppState {
     // MARK: - Збереження
 
     private func savePreferences() {
+        guard !DemoMode.isActive else { return }
         do {
             try preferencesStore?.save(preferences)
         } catch {

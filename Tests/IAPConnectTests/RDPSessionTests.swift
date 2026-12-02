@@ -91,5 +91,35 @@ struct ConnectionDialogAndReauthTests {
         #expect(GCloudErrorParser.message(from: "Reauthentication required.", exitCode: 1) == GCloudErrorParser.authExpiredMessage)
         #expect(GCloudErrorParser.isAuthExpired(GCloudErrorParser.authExpiredMessage))
         #expect(!GCloudErrorParser.isAuthExpired("ERROR: (gcloud.compute.instances.list) Some requests did not succeed: permission denied"))
+        #expect(GCloudErrorParser.isAuthExpired("ERROR: (gcloud.auth.print-access-token) Your current active account [a@example.com] does not have any valid credentials"))
+    }
+
+    /// Фонова перевірка входу: токен не виводиться (`--format=none`), прострочений вхід розпізнається.
+    @Test func checkAuthUsesSilentTokenRefresh() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("iapconnect-auth-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let script = dir.appendingPathComponent("gcloud")
+        let flag = dir.appendingPathComponent("expired")
+        try """
+        #!/bin/sh
+        [ "$*" = "auth print-access-token --format=none" ] || { echo "unexpected: $*" >&2; exit 2; }
+        if [ -f "\(flag.path)" ]; then
+          echo "ERROR: (gcloud.auth.print-access-token) There was a problem refreshing your current auth tokens: Reauthentication failed." >&2
+          exit 1
+        fi
+        """.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+
+        let client = GCloudClient(executable: script)
+        try await client.checkAuth()
+
+        FileManager.default.createFile(atPath: flag.path, contents: nil)
+        do {
+            try await client.checkAuth()
+            Issue.record("checkAuth мав завершитися помилкою")
+        } catch {
+            #expect(GCloudErrorParser.isAuthExpired(error.localizedDescription))
+        }
     }
 }

@@ -90,6 +90,7 @@ final class IAPTunnel: Identifiable {
     @ObservationIgnored private let gcloud: GCloudClient
     @ObservationIgnored private let log: EventLog
     @ObservationIgnored private let portProvider: PortProvider
+    @ObservationIgnored private let onAuthProblem: @MainActor (String) -> Void
     @ObservationIgnored private var process: Process?
     @ObservationIgnored private var outputTask: Task<Void, Never>?
     @ObservationIgnored private var readinessTask: Task<Void, Never>?
@@ -114,6 +115,7 @@ final class IAPTunnel: Identifiable {
         reconnectPolicy: ReconnectPolicy = .default,
         gcloud: GCloudClient,
         log: EventLog,
+        onAuthProblem: @escaping @MainActor (String) -> Void = { _ in },
         portProvider: @escaping PortProvider
     ) {
         self.key = key
@@ -125,6 +127,7 @@ final class IAPTunnel: Identifiable {
         self.gcloud = gcloud
         self.log = log
         self.portProvider = portProvider
+        self.onAuthProblem = onAuthProblem
     }
 
     var processIdentifier: Int32? { process?.isRunning == true ? process?.processIdentifier : nil }
@@ -287,6 +290,10 @@ final class IAPTunnel: Identifiable {
     }
 
     private func handle(line: String) {
+        // Тунель може жити далі, але нові RDP-з'єднання через нього вже не відкриються.
+        if GCloudErrorParser.isAuthExpired(line) {
+            onAuthProblem(line)
+        }
         guard let event = TunnelOutputParser.parse(line: line) else { return }
         switch event {
         case .listening(let port):

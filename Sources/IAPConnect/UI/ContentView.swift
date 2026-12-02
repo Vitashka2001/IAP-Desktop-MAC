@@ -76,84 +76,35 @@ struct ContentView: View {
 
     @ViewBuilder
     private var detailContent: some View {
+        VStack(spacing: 0) {
+            if state.needsReauth {
+                ReauthBanner()
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            detailBody
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .animation(.easeOut(duration: 0.2), value: state.needsReauth)
+    }
+
+    @ViewBuilder
+    private var detailBody: some View {
         switch state.gcloudStatus {
         case .unknown, .searching:
             ProgressView(String(localized: "Шукаю gcloud…"))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .notFound, .invalidCustomPath, .broken:
-            GCloudProblemView()
-        case .ready:
-            if let instance = state.selectedInstance {
+        default:
+            if state.gcloudStatus.isReady, let instance = state.selectedInstance {
                 InstanceDetailView(instance: instance)
-            } else {
+            } else if state.isSetupComplete {
                 ContentUnavailableView(
                     String(localized: "Оберіть ВМ"),
                     systemImage: "desktopcomputer",
-                    description: Text(state.selectedProjectID.isEmpty
-                        ? String(localized: "Вкажіть проєкт ліворуч.")
-                        : String(localized: "Оберіть віртуальну машину зі списку ліворуч."))
+                    description: Text(String(localized: "Оберіть віртуальну машину зі списку ліворуч."))
                 )
+            } else {
+                GetStartedView()
             }
-        }
-    }
-}
-
-/// Показується, коли gcloud не знайдено або він не запускається.
-struct GCloudProblemView: View {
-    @Environment(AppState.self) private var state
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label(title, systemImage: "exclamationmark.triangle.fill")
-                .font(.title2.bold())
-                .foregroundStyle(.orange)
-
-            Text(message)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if case .notFound = state.gcloudStatus {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(String(localized: "Перевірені шляхи:")).font(.headline)
-                    ForEach(GCloudLocator.candidatePaths(), id: \.self) { path in
-                        Text(path).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                    }
-                }
-            }
-
-            HStack {
-                SettingsLink {
-                    Text(String(localized: "Вказати шлях до gcloud…"))
-                }
-                .hoverLift()
-                Button(String(localized: "Шукати знову")) {
-                    Task { await state.reloadGCloud() }
-                }
-                .hoverLift()
-            }
-            Spacer()
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var title: String {
-        switch state.gcloudStatus {
-        case .broken: return String(localized: "gcloud не запускається")
-        default: return String(localized: "gcloud не знайдено")
-        }
-    }
-
-    private var message: String {
-        switch state.gcloudStatus {
-        case .notFound:
-            return String(localized: "Встановіть Google Cloud CLI (https://cloud.google.com/sdk/docs/install) або вкажіть шлях до gcloud вручну в Налаштуваннях.")
-        case .invalidCustomPath(let path):
-            return String(localized: "За вказаним у Налаштуваннях шляхом немає виконуваного gcloud:\n\(path)")
-        case .broken(let path, let message):
-            return "\(path)\n\n\(message)"
-        default:
-            return ""
         }
     }
 }
