@@ -22,6 +22,9 @@ struct IAPConnectApp: App {
                 .keyboardShortcut("s", modifiers: [.control, .command])
             }
             CommandMenu("ВМ") {
+                Button("Знайти ВМ") { state.focusSearch() }
+                    .keyboardShortcut("f", modifiers: .command)
+
                 Button("Оновити список") {
                     Task { await state.refreshInstances() }
                 }
@@ -86,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func installDebugHooks() {
         guard ProcessInfo.processInfo.environment["IAPCONNECT_DEBUG_HOOKS"] == "1" else { return }
         if ProcessInfo.processInfo.environment["IAPCONNECT_DEBUG_APPEARANCE"] == "dark" {
-            NSApp.appearance = NSAppearance(named: .darkAqua)
+            MainActor.assumeIsolated { NSApp.appearance = NSAppearance(named: .darkAqua) }
         }
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("io.github.vitashka2001.iapconnect.debug.toggleSidebar"),
@@ -97,6 +100,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.activate(ignoringOtherApps: true)
                 NSApp.windows.first { $0.isVisible }?.makeKeyAndOrderFront(nil)
                 AppState.shared.toggleSidebar()
+            }
+        }
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("io.github.vitashka2001.iapconnect.debug.focusSearch"),
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                NSApp.activate(ignoringOtherApps: true)
+                NSApp.windows.first { $0.isVisible }?.makeKeyAndOrderFront(nil)
+                AppState.shared.focusSearch()
             }
         }
         DistributedNotificationCenter.default().addObserver(

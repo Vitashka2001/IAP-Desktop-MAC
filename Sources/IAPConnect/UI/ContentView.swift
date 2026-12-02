@@ -25,6 +25,12 @@ struct ContentView: View {
                 detailContent
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Клік на порожнє місце деталей знімає фокус із полів (пошук, ID проєкту).
+            .background {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil) }
+            }
         }
         .clipped()
         .toolbar {

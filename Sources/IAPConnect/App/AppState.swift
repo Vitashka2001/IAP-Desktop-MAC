@@ -44,6 +44,14 @@ final class AppState {
     var selectedInstanceID: ComputeInstance.ID?
     /// Рядок пошуку в бічній панелі.
     var instanceFilter = ""
+    /// Збільшується, коли треба поставити курсор у поле пошуку (⌘F).
+    private(set) var searchFocusRequest = 0
+
+    func focusSearch() {
+        if !isSidebarVisible { toggleSidebar() }
+        searchFocusRequest += 1
+    }
+
     /// Видимість бічної панелі.
     private(set) var isSidebarVisible = true
 

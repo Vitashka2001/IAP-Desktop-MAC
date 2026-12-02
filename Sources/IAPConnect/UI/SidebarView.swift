@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SidebarView: View {
     @Environment(AppState.self) private var state
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         @Bindable var state = state
@@ -35,6 +36,9 @@ struct SidebarView: View {
                 }
             }
         }
+        // Вибір ВМ (клік у списку) завершує пошук — фокус переходить до списку.
+        .onChange(of: state.selectedInstanceID) { _, _ in searchFocused = false }
+        .onChange(of: state.searchFocusRequest) { _, _ in searchFocused = true }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .overlay { listOverlay }
@@ -45,7 +49,7 @@ struct SidebarView: View {
             // анімується окремо від панелі й давало ривок при розгортанні (особливо на зовнішньому моніторі).
             VStack(spacing: 8) {
                 ProjectSelectorView()
-                SidebarSearchField(text: $state.instanceFilter)
+                SidebarSearchField(text: $state.instanceFilter, isFocused: $searchFocused)
             }
             .padding(.horizontal, 10)
             .padding(.top, 8)
@@ -290,16 +294,24 @@ extension TunnelState {
     }
 }
 
-/// Поле пошуку ВМ у бічній панелі.
+/// Поле пошуку ВМ у бічній панелі: підсвічується, поки в ньому курсор;
+/// Esc очищає пошук і знімає фокус.
 struct SidebarSearchField: View {
     @Binding var text: String
+    var isFocused: FocusState<Bool>.Binding
 
     var body: some View {
+        let focused = isFocused.wrappedValue
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(focused ? Color.accentColor : Color.secondary)
             TextField("Пошук ВМ", text: $text)
                 .textFieldStyle(.plain)
+                .focused(isFocused)
+                .onExitCommand {
+                    text = ""
+                    isFocused.wrappedValue = false
+                }
             if !text.isEmpty {
                 Button {
                     text = ""
@@ -313,6 +325,15 @@ struct SidebarSearchField: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .background(
+            Color.primary.opacity(focused ? 0.09 : 0.06),
+            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(focused ? 0.8 : 0), lineWidth: 1.5)
+        }
+        .animation(.easeOut(duration: 0.12), value: focused)
+        .help("Пошук ВМ (⌘F); Esc — очистити")
     }
 }
