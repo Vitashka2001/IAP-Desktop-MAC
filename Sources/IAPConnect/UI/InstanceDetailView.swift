@@ -5,14 +5,27 @@ struct InstanceDetailView: View {
     let instance: ComputeInstance
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                instanceInfo
-                TunnelPanel(instance: instance, tunnel: state.tunnel(for: instance))
+        VStack(alignment: .leading, spacing: 12) {
+            header
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+
+            TabView {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        TunnelPanel(instance: instance, tunnel: state.tunnel(for: instance))
+                        instanceInfo
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .tabItem { Text("Огляд") }
+
+                ConnectionSettingsView(instance: instance)
+                    .tabItem { Text("Налаштування підключення") }
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
         }
     }
 
@@ -72,9 +85,15 @@ struct TunnelPanel: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                let settings = state.connectionSettings(for: instance)
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                    InfoRow(label: "RDP-клієнт", value: settings.backend.title)
+                    InfoRow(
+                        label: "Користувач",
+                        value: settings.qualifiedUsername.isEmpty ? "не задано (буде запит при вході)" : settings.qualifiedUsername
+                    )
                     InfoRow(label: "Локальний порт", value: tunnel.map { "127.0.0.1:\($0.localPort)" } ?? "—")
-                    InfoRow(label: "Порт сервера", value: String(tunnel?.remotePort ?? state.connectionSettings(for: instance).serverPort))
+                    InfoRow(label: "Порт сервера", value: String(tunnel?.remotePort ?? settings.serverPort))
                     InfoRow(label: "Перепідключень", value: String(tunnel?.reconnectCount ?? 0))
                     if let connectedAt = tunnel?.connectedAt {
                         InfoRow(label: "Підключено о", value: connectedAt.formatted(date: .omitted, time: .standard))

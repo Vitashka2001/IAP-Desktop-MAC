@@ -68,6 +68,32 @@ struct ConnectionSettings: Codable, Equatable, Sendable {
         return "\(dom)\\\(user)"
     }
 
+    static let timeoutRange = 5...300
+    static let portRange = 1...65535
+    static let widthRange = 640...7680
+    static let heightRange = 480...4320
+
+    /// Порожній масив — налаштування коректні.
+    var validationErrors: [String] {
+        var errors: [String] = []
+        if !Self.timeoutRange.contains(connectionTimeout) {
+            errors.append("таймаут має бути \(Self.timeoutRange.lowerBound)–\(Self.timeoutRange.upperBound) с")
+        }
+        if !Self.portRange.contains(serverPort) {
+            errors.append("порт сервера має бути 1–65535")
+        }
+        if displayMode == .fixed, !Self.widthRange.contains(desktopWidth) || !Self.heightRange.contains(desktopHeight) {
+            errors.append("роздільність має бути від 640×480 до 7680×4320")
+        }
+        if redirectDrive, drivePath.trimmingCharacters(in: .whitespaces).isEmpty {
+            errors.append("оберіть папку для передачі")
+        }
+        if username.contains(where: \.isNewline) || domain.contains(where: \.isNewline) {
+            errors.append("ім'я користувача і домен не можуть містити переносів рядка")
+        }
+        return errors
+    }
+
     // MARK: - Codable
 
     private enum CodingKeys: String, CodingKey {

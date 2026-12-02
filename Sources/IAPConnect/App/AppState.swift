@@ -48,6 +48,8 @@ final class AppState {
 
     let log = EventLog()
     let tunnels: TunnelManager
+    let connectionStore: ConnectionSettingsStore
+    let keychain: KeychainStore
 
     private(set) var preferences = AppPreferences()
 
@@ -56,9 +58,12 @@ final class AppState {
     @ObservationIgnored private var didBootstrap = false
     @ObservationIgnored private var instancesLoadToken = 0
 
-    init() {
+    init(keychain: KeychainStore = .default) {
         tunnels = TunnelManager(log: log)
+        self.keychain = keychain
         preferencesStore = try? JSONFileStore<AppPreferences>(fileName: "preferences.json")
+
+        connectionStore = Self.makeConnectionStore(log: log)
         do {
             preferences = try preferencesStore?.load() ?? AppPreferences()
         } catch {
@@ -246,9 +251,8 @@ final class AppState {
         tunnels.tunnel(for: instance.key(project: selectedProjectID))
     }
 
-    /// Налаштування підключення для ВМ. На етапі 1 — типові значення.
     func connectionSettings(for instance: ComputeInstance) -> ConnectionSettings {
-        ConnectionSettings()
+        connectionStore.settings(project: selectedProjectID, instance: instance.name)
     }
 
     @discardableResult
@@ -287,6 +291,9 @@ final class AppState {
         }
 
         let settings = connectionSettings(for: instance)
+        if settings.backend == .freeRDP {
+            log.warning("[\(instance.name)] Бекенд FreeRDP з'явиться на етапі 3 — використовую Windows App")
+        }
         do {
             try await WindowsAppLauncher.launch(
                 host: "127.0.0.1",
@@ -297,6 +304,93 @@ final class AppState {
             log.success("[\(instance.name)] Windows App запущено → 127.0.0.1:\(tunnel.localPort)")
         } catch {
             log.error("[\(instance.name)] Не вдалося запустити Windows App: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - Налаштування підключення та Keychain
+
+    private func keychainAccount(for instance: ComputeInstance, username: String) -> String {
+        KeychainStore.account(project: selectedProjectID, instance: instance.name, username: username)
+    }
+
+    func hasStoredPassword(for instance: ComputeInstance, username: String) -> Bool {
+        guard !username.isEmpty else { return false }
+        return keychain.hasPassword(account: keychainAccount(for: instance, username: username))
+    }
+
+    /// Пароль для поточного користувача ВМ (може показати запит доступу до Keychain).
+    func storedPassword(for instance: ComputeInstance) throws -> String? {
+        let username = connectionSettings(for: instance).username
+        guard !username.isEmpty else { return nil }
+        return try keychain.password(account: keychainAccount(for: instance, username: username))
+    }
+
+    /// Зберігає налаштування в JSON, а пароль (якщо введено) — тільки в Keychain.
+    @discardableResult
+    func saveConnectionSettings(_ settings: ConnectionSettings, newPassword: String?, for instance: ComputeInstance) -> Bool {
+        let errors = settings.validationErrors
+        guard errors.isEmpty else {
+            log.error("[\(instance.name)] Налаштування не збережено: \(errors.joined(separator: "; "))")
+            return false
+        }
+        do {
+            if let password = newPassword, !password.isEmpty {
+                guard !settings.username.isEmpty else {
+                    log.error("[\(instance.name)] Вкажіть ім'я користувача, щоб зберегти пароль")
+                    return false
+                }
+                try keychain.setPassword(
+                    password,
+                    account: keychainAccount(for: instance, username: settings.username),
+                    label: "IAP Connect — \(instance.name) (\(settings.qualifiedUsername))"
+                )
+                log.info("[\(instance.name)] Пароль для \(settings.qualifiedUsername) збережено в Keychain")
+            }
+            try connectionStore.save(settings, project: selectedProjectID, instance: instance.name)
+            log.success("[\(instance.name)] Налаштування підключення збережено")
+            return true
+        } catch {
+            log.error("[\(instance.name)] Не вдалося зберегти налаштування: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    func deleteStoredPassword(for instance: ComputeInstance, username: String) {
+        guard !username.isEmpty else { return }
+        do {
+            try keychain.deletePassword(account: keychainAccount(for: instance, username: username))
+            log.info("[\(instance.name)] Пароль для \(username) видалено з Keychain")
+        } catch {
+            log.error("[\(instance.name)] \(error.localizedDescription)")
+        }
+    }
+
+    /// Повертає типові налаштування і видаляє пароль поточного користувача.
+    func resetConnectionSettings(for instance: ComputeInstance) {
+        let current = connectionSettings(for: instance)
+        deleteStoredPassword(for: instance, username: current.username)
+        do {
+            try connectionStore.remove(project: selectedProjectID, instance: instance.name)
+            log.info("[\(instance.name)] Налаштування підключення скинуто до типових")
+        } catch {
+            log.error("[\(instance.name)] \(error.localizedDescription)")
+        }
+    }
+
+    /// Відкриває connections.json. Пошкоджений файл зберігається як резервна копія, щоб не втратити дані.
+    private static func makeConnectionStore(log: EventLog) -> ConnectionSettingsStore {
+        guard let file = try? JSONFileStore<ConnectionSettingsStore.FileContents>(fileName: "connections.json") else {
+            log.error("Немає доступу до Application Support — налаштування підключень не зберігатимуться")
+            return ConnectionSettingsStore()
+        }
+        do {
+            return try ConnectionSettingsStore(file: file)
+        } catch {
+            let stamp = Int(Date().timeIntervalSince1970)
+            let backup = file.url.deletingLastPathComponent().appendingPathComponent("connections.broken-\(stamp).json")
+            try? FileManager.default.moveItem(at: file.url, to: backup)
+            log.error("connections.json пошкоджено (\(error.localizedDescription)); збережено як \(backup.lastPathComponent), починаю з типових")
+            return (try? ConnectionSettingsStore(file: file)) ?? ConnectionSettingsStore()
         }
     }
 
