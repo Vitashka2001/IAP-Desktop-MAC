@@ -92,8 +92,8 @@ tar -xzf google-cloud-cli-darwin-arm.tar.gz -C ~
 git clone https://github.com/Vitashka2001/IAP-Desktop-MAC.git
 cd IAP-Desktop-MAC
 make signing   # один раз: локальний сертифікат, щоб macOS пам'ятала доступ до Keychain (необов'язково)
-make install   # збирає release-версію і копіює її в ~/Applications
-open ~/Applications/"IAP Connect.app"
+make install   # збирає release-версію і копіює її в /Applications
+open /Applications/"IAP Connect.app"
 ```
 
 Програма зібрана на вашому Mac, тож Gatekeeper її не блокує (вона не завантажена з інтернету).
@@ -195,7 +195,7 @@ gcloud compute firewall-rules create allow-rdp-from-iap --project="$PROJECT" \
 | Windows App просить пароль | macOS не дозволяє передати пароль через `.rdp`. Для автовходу оберіть FreeRDP. |
 
 Детальний журнал: фільтр **Усе (з виводом gcloud)** у журналі подій, або
-`IAPCONNECT_LOG_STDERR=1 ~/Applications/"IAP Connect.app"/Contents/MacOS/IAPConnect`.
+`IAPCONNECT_LOG_STDERR=1 /Applications/"IAP Connect.app"/Contents/MacOS/IAPConnect`.
 
 ## Розробка
 
@@ -204,7 +204,7 @@ make test          # тести (Swift Testing)
 make test-freerdp  # перевірка аргументів на справжньому sdl-freerdp (~20 с)
 make app           # build/IAP Connect.app (release)
 make run           # debug-збірка + запуск
-make install       # копіює .app в ~/Applications
+make install       # копіює .app в /Applications (INSTALL_DIR=… — інша тека)
 ```
 
 ### Структура

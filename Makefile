@@ -1,4 +1,5 @@
 APP := build/IAP Connect.app
+INSTALL_DIR ?= /Applications
 
 .PHONY: build app debug-app run test test-freerdp install clean signing
 
@@ -20,11 +21,14 @@ debug-app:        ## Зібрати debug-версію .app
 run: debug-app    ## Зібрати й запустити
 	open "$(APP)"
 
-install: app      ## Скопіювати в ~/Applications
-	mkdir -p "$(HOME)/Applications"
-	rm -rf "$(HOME)/Applications/IAP Connect.app"
-	cp -R "$(APP)" "$(HOME)/Applications/"
-	@echo "Встановлено: $(HOME)/Applications/IAP Connect.app"
+install: app      ## Встановити в /Applications (інша тека: make install INSTALL_DIR=~/Applications)
+	mkdir -p "$(INSTALL_DIR)"
+	rm -rf "$(INSTALL_DIR)/IAP Connect.app"
+	cp -R "$(APP)" "$(INSTALL_DIR)/"
+	@# Стара копія з попередніх версій (ставились у ~/Applications) — щоб у Spotlight не було двох.
+	@if [ "$(INSTALL_DIR)" != "$(HOME)/Applications" ] && [ -d "$(HOME)/Applications/IAP Connect.app" ]; then \
+		rm -rf "$(HOME)/Applications/IAP Connect.app"; echo "Видалено стару копію з ~/Applications"; fi
+	@echo "Встановлено: $(INSTALL_DIR)/IAP Connect.app"
 
 signing:          ## Створити локальний сертифікат для стабільного підпису (один раз)
 	scripts/setup-signing.sh

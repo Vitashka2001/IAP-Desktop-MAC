@@ -92,8 +92,8 @@ On an Intel Mac, replace `darwin-arm` with `darwin-x86_64`.
 git clone https://github.com/Vitashka2001/IAP-Desktop-MAC.git
 cd IAP-Desktop-MAC
 make signing   # once: a local certificate so macOS remembers Keychain access (optional)
-make install   # builds the release version and copies it to ~/Applications
-open ~/Applications/"IAP Connect.app"
+make install   # builds the release version and copies it to /Applications
+open /Applications/"IAP Connect.app"
 ```
 
 The app is built on your Mac, so Gatekeeper does not block it (it was not downloaded from the internet).
@@ -195,7 +195,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 | Windows App asks for the password | macOS does not allow passing the password via `.rdp`. Choose FreeRDP for automatic sign-in. |
 
 Detailed log: the **Everything (with gcloud output)** filter in the event log, or
-`IAPCONNECT_LOG_STDERR=1 ~/Applications/"IAP Connect.app"/Contents/MacOS/IAPConnect`.
+`IAPCONNECT_LOG_STDERR=1 /Applications/"IAP Connect.app"/Contents/MacOS/IAPConnect`.
 
 ## Development
 
@@ -204,7 +204,7 @@ make test          # tests (Swift Testing)
 make test-freerdp  # check arguments against a real sdl-freerdp (~20 s)
 make app           # build/IAP Connect.app (release)
 make run           # debug build + launch
-make install       # copy the .app to ~/Applications
+make install       # copy the .app to /Applications (INSTALL_DIR=… for another folder)
 ```
 
 ### Layout
