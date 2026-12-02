@@ -41,12 +41,25 @@ final class AppState {
     private(set) var isLoadingInstances = false
     private(set) var instancesError: String?
     var selectedInstanceID: ComputeInstance.ID?
+    /// Рядок пошуку в бічній панелі.
+    var instanceFilter = ""
+
+    var filteredInstances: [ComputeInstance] {
+        let query = instanceFilter.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !query.isEmpty else { return instances }
+        return instances.filter {
+            $0.name.lowercased().contains(query)
+                || $0.zone.lowercased().contains(query)
+                || $0.osDescription.lowercased().contains(query)
+                || ($0.internalIP ?? "").contains(query)
+        }
+    }
 
     var selectedInstance: ComputeInstance? {
         instances.first { $0.id == selectedInstanceID }
     }
 
-    let log = EventLog()
+    let log = EventLog.application()
     let tunnels: TunnelManager
     let freeRDPSessions: FreeRDPSessions
     let connectionStore: ConnectionSettingsStore
@@ -78,7 +91,8 @@ final class AppState {
     func bootstrap() async {
         guard !didBootstrap else { return }
         didBootstrap = true
-        log.info("IAP Connect запущено")
+        log.info("IAP Connect \(Self.appVersion) запущено")
+        await cleanUpOrphanTunnels()
         await reloadGCloud()
     }
 
@@ -126,6 +140,21 @@ final class AppState {
         } else {
             await refreshInstances()
         }
+    }
+
+    static var appVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"
+    }
+
+    /// Прибирає тунелі, що лишилися після аварійного завершення попереднього запуску.
+    private func cleanUpOrphanTunnels() async {
+        let orphans = await OrphanTunnels.find()
+        guard !orphans.isEmpty else { return }
+        let description = orphans
+            .map { "\($0.instance ?? "?"):\($0.port.map(String.init) ?? "?") (PID \($0.pid))" }
+            .joined(separator: ", ")
+        log.warning("Знайдено тунелі після аварійного завершення — закриваю: \(description)")
+        OrphanTunnels.terminate(orphans)
     }
 
     func setCustomGCloudPath(_ path: String?) async {
@@ -280,6 +309,16 @@ final class AppState {
 
     func closeTunnel(for instance: ComputeInstance) {
         tunnels.close(instance.key(project: selectedProjectID))
+    }
+
+    func closeTunnel(_ key: InstanceKey) {
+        tunnels.close(key)
+    }
+
+    /// Чи є у вибраної ВМ активний тунель (для меню).
+    var selectedInstanceHasActiveTunnel: Bool {
+        guard let instance = selectedInstance else { return false }
+        return tunnel(for: instance)?.state.isActive ?? false
     }
 
     /// Відкриває (або перевикористовує) тунель і запускає RDP-клієнт.

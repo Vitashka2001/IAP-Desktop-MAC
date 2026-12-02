@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ContentView: View {
@@ -14,6 +15,10 @@ struct ContentView: View {
                 LogView()
                     .frame(minHeight: 120, idealHeight: 180, maxHeight: .infinity)
             }
+        }
+        .onChange(of: state.tunnels.activeTunnels.count, initial: true) { _, count in
+            // Кількість активних тунелів — на іконці в Dock.
+            NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
         }
     }
 

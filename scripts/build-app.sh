@@ -41,9 +41,15 @@ if [[ -f "$SIGNING_KEYCHAIN" ]] \
     && KEYCHAIN_PASSWORD="$(security find-generic-password -s "$SIGNING_PASSWORD_SERVICE" -w 2>/dev/null)"; then
     echo "==> Підпис сертифікатом «${SIGNING_IDENTITY}»"
     # Пароль передаємо через stdin, а не аргументом.
-    printf 'unlock-keychain -p %s "%s"\n' "$KEYCHAIN_PASSWORD" "$SIGNING_KEYCHAIN" | security -i >/dev/null
+    UNLOCK_ERRORS="$(printf 'unlock-keychain -p %s "%s"\n' "$KEYCHAIN_PASSWORD" "$SIGNING_KEYCHAIN" | security -i 2>&1 >/dev/null || true)"
     unset KEYCHAIN_PASSWORD
     trap 'security lock-keychain "$SIGNING_KEYCHAIN" 2>/dev/null || true' EXIT
+    if [[ -n "$UNLOCK_ERRORS" ]]; then
+        # Не підписуємо ad-hoc мовчки: інакше зміниться підпис і скинеться доступ до Keychain.
+        echo "Помилка: не вдалося розблокувати $SIGNING_KEYCHAIN" >&2
+        echo "Перестворіть сертифікат: scripts/setup-signing.sh --remove && scripts/setup-signing.sh" >&2
+        exit 1
+    fi
     codesign --force --sign "$SIGNING_IDENTITY" --keychain "$SIGNING_KEYCHAIN" \
         --identifier io.github.vitashka2001.iapconnect --timestamp=none "$APP"
 else

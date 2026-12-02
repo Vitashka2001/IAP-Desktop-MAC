@@ -6,13 +6,23 @@ enum TunnelState: Equatable, Sendable {
     case stopped
     case connecting
     case connected
+    /// Тунель упав після успішного підключення; `retryIn` — секунд до наступної спроби (0 — спроба триває).
+    case reconnecting(attempt: Int, retryIn: Int)
     case failed(String)
 
     /// Тунель запущено або запускається (процес gcloud живий чи має бути живим).
     var isActive: Bool {
         switch self {
-        case .connecting, .connected: return true
+        case .connecting, .connected, .reconnecting: return true
         case .stopped, .failed: return false
+        }
+    }
+
+    /// Чекаємо готовності тунелю (перший запуск або перепідключення).
+    var isPending: Bool {
+        switch self {
+        case .connecting, .reconnecting: return true
+        default: return false
         }
     }
 
@@ -21,6 +31,10 @@ enum TunnelState: Equatable, Sendable {
         case .stopped: return "Не підключено"
         case .connecting: return "Підключається…"
         case .connected: return "Підключено"
+        case .reconnecting(let attempt, let retryIn):
+            return retryIn > 0
+                ? "Перепідключення через \(retryIn) с (спроба \(attempt))"
+                : "Перепідключення (спроба \(attempt))…"
         case .failed: return "Помилка"
         }
     }
@@ -40,6 +54,19 @@ enum TunnelError: LocalizedError {
     }
 }
 
+/// Політика автоперепідключення: затримки 1, 2, 5, 10 с (далі по 10 с), обмежена кількість спроб поспіль.
+struct ReconnectPolicy: Sendable, Equatable {
+    var delays: [Int] = [1, 2, 5, 10]
+    var maxConsecutiveAttempts = 30
+
+    static let `default` = ReconnectPolicy()
+
+    func delay(forAttempt attempt: Int) -> Int {
+        guard !delays.isEmpty else { return 0 }
+        return delays[min(max(attempt - 1, 0), delays.count - 1)]
+    }
+}
+
 /// Один IAP-тунель до однієї ВМ: дочірній процес `gcloud compute start-iap-tunnel`.
 @MainActor
 @Observable
@@ -49,9 +76,12 @@ final class IAPTunnel: Identifiable {
     let key: InstanceKey
     let remotePort: Int
     let connectTimeout: TimeInterval
+    let autoReconnect: Bool
+    let reconnectPolicy: ReconnectPolicy
 
     private(set) var localPort: UInt16
     private(set) var state: TunnelState = .stopped
+    /// Скільки разів тунель перезапускався автоматично.
     private(set) var reconnectCount = 0
     private(set) var connectedAt: Date?
 
@@ -63,18 +93,25 @@ final class IAPTunnel: Identifiable {
     @ObservationIgnored private var process: Process?
     @ObservationIgnored private var outputTask: Task<Void, Never>?
     @ObservationIgnored private var readinessTask: Task<Void, Never>?
+    @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var lineBuffer = LineBuffer()
     @ObservationIgnored private var recentErrors: [String] = []
     @ObservationIgnored private var recentLines: [String] = []
     /// Збільшується на кожен запуск процесу, щоб ігнорувати події від старих процесів.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var stopRequested = false
+    /// Номер поточної спроби перепідключення (0 — звичайний запуск).
+    @ObservationIgnored private var reconnectAttempt = 0
+    /// Причина, яку треба показати після завершення процесу (наприклад, таймаут готовності).
+    @ObservationIgnored private var pendingFailureReason: String?
 
     init(
         key: InstanceKey,
         remotePort: Int,
         localPort: UInt16,
         connectTimeout: TimeInterval,
+        autoReconnect: Bool = true,
+        reconnectPolicy: ReconnectPolicy = .default,
         gcloud: GCloudClient,
         log: EventLog,
         portProvider: @escaping PortProvider
@@ -83,6 +120,8 @@ final class IAPTunnel: Identifiable {
         self.remotePort = remotePort
         self.localPort = localPort
         self.connectTimeout = connectTimeout
+        self.autoReconnect = autoReconnect
+        self.reconnectPolicy = reconnectPolicy
         self.gcloud = gcloud
         self.log = log
         self.portProvider = portProvider
@@ -95,33 +134,27 @@ final class IAPTunnel: Identifiable {
     func start() {
         guard !state.isActive else { return }
         stopRequested = false
+        reconnectAttempt = 0
         launch()
     }
 
     /// Закрити тунель (SIGTERM, а через 3 с — SIGKILL, якщо процес ще живий).
     func stop() {
         stopRequested = true
-        readinessTask?.cancel()
-        readinessTask = nil
+        cancelTimers()
+        reconnectAttempt = 0
         connectedAt = nil
         if state != .stopped {
             log.info("[\(key.name)] Закриваю тунель (порт \(localPort))")
         }
         state = .stopped
-
-        guard let process, process.isRunning else { return }
-        process.terminate()
-        let pid = process.processIdentifier
-        Task {
-            try? await Task.sleep(for: .seconds(3))
-            if process.isRunning { kill(pid, SIGKILL) }
-        }
+        terminateProcess()
     }
 
     /// Синхронне завершення для виходу з програми: SIGTERM, чекаємо до `grace`, далі SIGKILL.
     func terminateSynchronously(grace: TimeInterval = 1.5) {
         stopRequested = true
-        readinessTask?.cancel()
+        cancelTimers()
         state = .stopped
         guard let process, process.isRunning else { return }
         process.terminate()
@@ -132,15 +165,15 @@ final class IAPTunnel: Identifiable {
         if process.isRunning { kill(process.processIdentifier, SIGKILL) }
     }
 
-    /// Чекає, поки тунель стане готовим (або впаде).
+    /// Чекає, поки тунель стане готовим (або остаточно впаде).
     func waitUntilReady() async throws {
-        while state == .connecting {
+        while state.isPending {
             try await Task.sleep(for: .milliseconds(200))
         }
         switch state {
         case .connected: return
         case .failed(let message): throw TunnelError.failed(message)
-        case .stopped, .connecting: throw TunnelError.stopped
+        case .stopped, .connecting, .reconnecting: throw TunnelError.stopped
         }
     }
 
@@ -161,7 +194,8 @@ final class IAPTunnel: Identifiable {
         recentErrors = []
         recentLines = []
         lineBuffer = LineBuffer()
-        state = .connecting
+        pendingFailureReason = nil
+        state = reconnectAttempt > 0 ? .reconnecting(attempt: reconnectAttempt, retryIn: 0) : .connecting
 
         let arguments = GCloudClient.tunnelArguments(key: key, remotePort: remotePort, localPort: localPort)
         let process = Process()
@@ -199,7 +233,9 @@ final class IAPTunnel: Identifiable {
             }
         }
 
-        log.info("[\(key.name)] Старт тунелю: gcloud \(arguments.joined(separator: " "))")
+        if reconnectAttempt == 0 {
+            log.info("[\(key.name)] Старт тунелю: gcloud \(arguments.joined(separator: " "))")
+        }
         do {
             try process.run()
         } catch {
@@ -220,7 +256,7 @@ final class IAPTunnel: Identifiable {
         readinessTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
-                guard let self, self.generation == currentGeneration, self.state == .connecting else { return }
+                guard let self, self.generation == currentGeneration, self.state.isPending else { return }
 
                 let elapsed = Date().timeIntervalSince(started)
                 if elapsed > 2, PortAllocator.isListening(port: self.localPort) {
@@ -229,8 +265,9 @@ final class IAPTunnel: Identifiable {
                 }
                 if elapsed > timeout {
                     let details = self.recentErrors.last.map { ": \($0)" } ?? ""
-                    self.fail("Тунель не відкрився за \(Int(timeout)) с\(details)")
-                    self.process?.terminate()
+                    // Процес завершуємо, а рішення (помилка чи наступна спроба) приймає processExited.
+                    self.pendingFailureReason = "Тунель не відкрився за \(Int(timeout)) с\(details)"
+                    self.terminateProcess()
                     return
                 }
             }
@@ -254,7 +291,7 @@ final class IAPTunnel: Identifiable {
         switch event {
         case .listening(let port):
             log.add(.gcloud, "[\(key.name)] \(line.trimmingCharacters(in: .whitespaces))")
-            if port == localPort, state == .connecting {
+            if port == localPort, state.isPending {
                 markConnected(source: "gcloud")
             }
         case .error(let message):
@@ -273,7 +310,12 @@ final class IAPTunnel: Identifiable {
         readinessTask = nil
         state = .connected
         connectedAt = Date()
-        log.success("[\(key.name)] Тунель готовий: 127.0.0.1:\(localPort) → \(key.name):\(remotePort) (\(source))")
+        if reconnectAttempt > 0 {
+            log.success("[\(key.name)] Тунель відновлено: 127.0.0.1:\(localPort) (спроба \(reconnectAttempt))")
+        } else {
+            log.success("[\(key.name)] Тунель готовий: 127.0.0.1:\(localPort) → \(key.name):\(remotePort) (\(source))")
+        }
+        reconnectAttempt = 0
     }
 
     private func processExited(status: Int32, generation currentGeneration: Int) async {
@@ -290,23 +332,74 @@ final class IAPTunnel: Identifiable {
             return
         }
 
-        let reason = recentErrors.last ?? recentLines.last ?? "gcloud завершився з кодом \(status)"
-        switch state {
-        case .connecting:
-            fail(reason)
-        case .connected:
-            connectedAt = nil
+        let reason = pendingFailureReason
+            ?? recentErrors.last
+            ?? recentLines.last
+            ?? "gcloud завершився з кодом \(status)"
+        pendingFailureReason = nil
+
+        let wasConnected = state == .connected
+        let wasReconnecting = reconnectAttempt > 0
+        connectedAt = nil
+
+        if autoReconnect, wasConnected || wasReconnecting {
+            scheduleReconnect(after: reason)
+        } else if wasConnected {
             fail("Тунель неочікувано завершився: \(reason)")
-        case .stopped, .failed:
-            break
+        } else {
+            fail(reason)
+        }
+    }
+
+    private func scheduleReconnect(after reason: String) {
+        reconnectAttempt += 1
+        guard reconnectAttempt <= reconnectPolicy.maxConsecutiveAttempts else {
+            let attempts = reconnectAttempt - 1
+            reconnectAttempt = 0
+            fail("Не вдалося перепідключитися після \(attempts) спроб: \(reason)")
+            return
+        }
+
+        let attempt = reconnectAttempt
+        let delay = reconnectPolicy.delay(forAttempt: attempt)
+        state = .reconnecting(attempt: attempt, retryIn: delay)
+        log.warning("[\(key.name)] Тунель упав (\(reason)). Перепідключення через \(delay) с, спроба \(attempt)")
+
+        reconnectTask?.cancel()
+        reconnectTask = Task { [weak self] in
+            // Зворотний відлік — щоб в інтерфейсі було видно, коли буде наступна спроба.
+            for remaining in stride(from: delay, to: 0, by: -1) {
+                guard let self, !Task.isCancelled, case .reconnecting = self.state else { return }
+                self.state = .reconnecting(attempt: attempt, retryIn: remaining)
+                try? await Task.sleep(for: .seconds(1))
+            }
+            guard let self, !Task.isCancelled, !self.stopRequested, case .reconnecting = self.state else { return }
+            self.reconnectCount += 1
+            self.launch()
         }
     }
 
     private func fail(_ message: String) {
-        readinessTask?.cancel()
-        readinessTask = nil
+        cancelTimers()
         connectedAt = nil
         state = .failed(message)
         log.error("[\(key.name)] \(message)")
+    }
+
+    private func cancelTimers() {
+        readinessTask?.cancel()
+        readinessTask = nil
+        reconnectTask?.cancel()
+        reconnectTask = nil
+    }
+
+    private func terminateProcess() {
+        guard let process, process.isRunning else { return }
+        process.terminate()
+        let pid = process.processIdentifier
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            if process.isRunning { kill(pid, SIGKILL) }
+        }
     }
 }

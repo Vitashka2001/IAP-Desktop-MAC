@@ -12,13 +12,31 @@ struct SidebarView: View {
                 .padding(.vertical, 8)
 
             List(selection: $state.selectedInstanceID) {
-                Section("Віртуальні машини") {
-                    ForEach(state.instances) { instance in
+                Section {
+                    ForEach(state.filteredInstances) { instance in
                         InstanceRow(instance: instance, tunnel: state.tunnel(for: instance))
                             .tag(instance.id)
                     }
+                } header: {
+                    HStack {
+                        Text("Віртуальні машини")
+                        Spacer()
+                        if state.isLoadingInstances && !state.instances.isEmpty {
+                            ProgressView().controlSize(.mini)
+                        }
+                    }
+                }
+
+                let active = state.tunnels.activeTunnels
+                if !active.isEmpty {
+                    Section("Активні тунелі (\(active.count))") {
+                        ForEach(active) { tunnel in
+                            ActiveTunnelRow(tunnel: tunnel, showProject: tunnel.key.project != state.selectedProjectID)
+                        }
+                    }
                 }
             }
+            .searchable(text: $state.instanceFilter, placement: .sidebar, prompt: "Пошук ВМ")
             .overlay { listOverlay }
 
             Divider()
@@ -50,6 +68,8 @@ struct SidebarView: View {
             }
         } else if state.instances.isEmpty && !state.selectedProjectID.isEmpty && state.gcloudStatus.isReady {
             ContentUnavailableView("Немає ВМ", systemImage: "server.rack")
+        } else if !state.instances.isEmpty && state.filteredInstances.isEmpty {
+            ContentUnavailableView.search(text: state.instanceFilter)
         }
     }
 }
@@ -83,6 +103,44 @@ struct InstanceRow: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// Рядок у розділі «Активні тунелі»: видно всі тунелі, навіть з інших проєктів.
+struct ActiveTunnelRow: View {
+    @Environment(AppState.self) private var state
+    let tunnel: IAPTunnel
+    let showProject: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(tunnel.state.color)
+                .frame(width: 8, height: 8)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(tunnel.key.name).lineLimit(1)
+                Text(showProject ? "\(tunnel.key.project) · :\(tunnel.localPort)" : "127.0.0.1:\(tunnel.localPort)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .help(tunnel.state.title)
+            Spacer(minLength: 4)
+            if tunnel.reconnectCount > 0 {
+                Text("↻\(tunnel.reconnectCount)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help("Перепідключень: \(tunnel.reconnectCount)")
+            }
+            Button {
+                state.closeTunnel(tunnel.key)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .help("Закрити тунель")
+        }
     }
 }
 
@@ -200,7 +258,7 @@ extension TunnelState {
     var color: Color {
         switch self {
         case .connected: return .green
-        case .connecting: return .orange
+        case .connecting, .reconnecting: return .orange
         case .failed: return .red
         case .stopped: return .secondary
         }

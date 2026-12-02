@@ -84,7 +84,7 @@ openssl pkcs12 -export -inkey "$TMP/key.pem" -in "$TMP/cert.pem" -name "$IDENTIT
 rm -f "$TMP/key.pem"
 
 echo "==> Створюю окремий keychain"
-rm -f "$KEYCHAIN"
+security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || rm -f "$KEYCHAIN"
 security -i >/dev/null <<EOF
 create-keychain -p $KEYCHAIN_PASSWORD "$KEYCHAIN"
 unlock-keychain -p $KEYCHAIN_PASSWORD "$KEYCHAIN"
@@ -103,6 +103,18 @@ EOF
 unset KEYCHAIN_PASSWORD
 
 security lock-keychain "$KEYCHAIN"
+
+# Перевіряємо повний цикл, як його виконуватиме build-app.sh: пароль із login keychain → розблокування.
+echo "==> Перевіряю розблокування збереженим паролем"
+STORED_PASSWORD="$(security find-generic-password -s "$PASSWORD_SERVICE" -w)"
+UNLOCK_ERRORS="$(printf 'unlock-keychain -p %s "%s"\n' "$STORED_PASSWORD" "$KEYCHAIN" | security -i 2>&1 >/dev/null || true)"
+unset STORED_PASSWORD
+security lock-keychain "$KEYCHAIN"
+if [[ -n "$UNLOCK_ERRORS" ]]; then
+    echo "Помилка: збережений пароль не розблоковує $KEYCHAIN" >&2
+    echo "Спробуйте: scripts/setup-signing.sh --remove && scripts/setup-signing.sh" >&2
+    exit 1
+fi
 
 if ! have_identity; then
     echo "Помилка: сертифікат не з'явився в $KEYCHAIN" >&2

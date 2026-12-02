@@ -21,6 +21,32 @@ struct IAPConnectApp: App {
                 }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(!state.gcloudStatus.isReady)
+
+                Divider()
+
+                Button("Відкрити RDP") {
+                    if let instance = state.selectedInstance {
+                        Task { await state.openRDP(for: instance) }
+                    }
+                }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(state.selectedInstance == nil || !state.gcloudStatus.isReady)
+
+                Button("Відкрити тільки тунель") {
+                    if let instance = state.selectedInstance {
+                        state.openTunnel(for: instance)
+                    }
+                }
+                .keyboardShortcut(.return, modifiers: [.command, .option])
+                .disabled(state.selectedInstance == nil || !state.gcloudStatus.isReady)
+
+                Button("Закрити тунель") {
+                    if let instance = state.selectedInstance {
+                        state.closeTunnel(for: instance)
+                    }
+                }
+                .keyboardShortcut("w", modifiers: [.command, .shift])
+                .disabled(!state.selectedInstanceHasActiveTunnel)
             }
         }
 
@@ -45,8 +71,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let active = AppState.shared.tunnels.activeTunnels
+        if !active.isEmpty && !isSystemShutdown {
+            let alert = NSAlert()
+            alert.messageText = active.count == 1
+                ? "Закрити активний тунель і вийти?"
+                : "Закрити \(active.count) активні тунелі й вийти?"
+            alert.informativeText = "RDP-сесії через ці тунелі буде розірвано:\n"
+                + active.map { "• \($0.key.name) (127.0.0.1:\($0.localPort))" }.joined(separator: "\n")
+            alert.addButton(withTitle: "Вийти")
+            alert.addButton(withTitle: "Скасувати")
+            alert.alertStyle = .warning
+            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        }
         AppState.shared.shutdown()
         return .terminateNow
+    }
+
+    /// Вихід із системи / перезавантаження / вимкнення — без діалогу, щоб не блокувати macOS.
+    private var isSystemShutdown: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent else { return false }
+        return event.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
     }
 
     /// SIGTERM/SIGINT/SIGHUP (kill, вихід із системи, Ctrl+C у терміналі) AppKit сам не обробляє —

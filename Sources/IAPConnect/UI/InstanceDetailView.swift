@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct InstanceDetailView: View {
@@ -68,7 +69,7 @@ struct TunnelPanel: View {
         GroupBox("IAP-тунель") {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
-                    if tunnelState == .connecting {
+                    if tunnelState.isPending {
                         ProgressView().controlSize(.small)
                     } else {
                         Circle().fill(tunnelState.color).frame(width: 10, height: 10)
@@ -111,7 +112,17 @@ struct TunnelPanel: View {
                         Label("Відкрити RDP", systemImage: "play.display")
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(tunnelState == .connecting)
+                    .disabled(tunnelState.isPending)
+
+                    if tunnelState == .connected, let port = tunnel?.localPort {
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString("127.0.0.1:\(port)", forType: .string)
+                        } label: {
+                            Label("Скопіювати адресу", systemImage: "doc.on.doc")
+                        }
+                        .help("127.0.0.1:\(port) — для ручного підключення іншим клієнтом")
+                    }
 
                     if tunnelState.isActive {
                         Button(role: .destructive) {

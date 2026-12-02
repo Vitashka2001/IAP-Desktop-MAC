@@ -39,6 +39,7 @@ final class TunnelManager {
             remotePort: settings.serverPort,
             localPort: port,
             connectTimeout: TimeInterval(max(5, settings.connectionTimeout)),
+            autoReconnect: settings.autoReconnectTunnel,
             gcloud: gcloud,
             log: log,
             portProvider: { [weak self] preferred in

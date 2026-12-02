@@ -1,38 +1,57 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct LogView: View {
     @Environment(AppState.self) private var state
 
+    enum Filter: String, CaseIterable, Identifiable {
+        case events, all, problems
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .events: return "Події"
+            case .all: return "Усе (з виводом gcloud)"
+            case .problems: return "Тільки проблеми"
+            }
+        }
+
+        var levels: Set<LogLevel> {
+            switch self {
+            case .events: return [.info, .success, .warning, .error]
+            case .all: return Set(LogLevel.allCases)
+            case .problems: return [.warning, .error]
+            }
+        }
+    }
+
+    // Атрибут @State у SDK macOS 27 — макрос, якого немає в Command Line Tools; див. README.
+    private let filterState = State(initialValue: Filter.events)
+    private var filter: Filter {
+        get { filterState.wrappedValue }
+        nonmutating set { filterState.wrappedValue = newValue }
+    }
+
     private static let timeFormat: Date.FormatStyle = .dateTime.hour(.twoDigits(amPM: .omitted)).minute().second()
+
+    private var visibleEntries: [LogEntry] {
+        let levels = filter.levels
+        return state.log.entries.filter { levels.contains($0.level) }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Журнал подій").font(.headline)
-                Spacer()
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(state.log.plainText, forType: .string)
-                } label: {
-                    Image(systemName: "doc.on.doc")
-                }
-                .help("Скопіювати журнал")
-                Button {
-                    state.log.clear()
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .help("Очистити журнал")
-            }
-            .buttonStyle(.borderless)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            toolbar
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
 
             Divider()
 
             ScrollViewReader { proxy in
-                List(state.log.entries) { entry in
+                let entries = visibleEntries
+                List(entries) { entry in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(entry.date, format: Self.timeFormat)
                             .foregroundStyle(.secondary)
@@ -48,10 +67,83 @@ struct LogView: View {
                     .listRowSeparator(.hidden)
                 }
                 .listStyle(.plain)
-                .onChange(of: state.log.entries.last?.id) { _, last in
+                .overlay {
+                    if entries.isEmpty {
+                        Text("Записів немає").foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: entries.last?.id) { _, last in
                     if let last { proxy.scrollTo(last, anchor: .bottom) }
                 }
             }
+        }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 10) {
+            Text("Журнал подій").font(.headline)
+
+            Picker("Фільтр", selection: filterState.projectedValue) {
+                ForEach(Filter.allCases) { Text($0.title).tag($0) }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
+
+            let problems = state.log.entries.lazy.filter { $0.level == .error }.count
+            if problems > 0 {
+                Label("\(problems)", systemImage: "xmark.octagon.fill")
+                    .foregroundStyle(.red)
+                    .font(.caption)
+                    .help("Помилок у журналі")
+            }
+
+            Spacer()
+
+            Group {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(state.log.plainText(levels: filter.levels), forType: .string)
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .help("Скопіювати видимі записи")
+
+                Button(action: saveToFile) {
+                    Image(systemName: "square.and.arrow.down")
+                }
+                .help("Зберегти журнал у файл…")
+
+                if let fileURL = state.log.fileURL {
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+                    } label: {
+                        Image(systemName: "folder")
+                    }
+                    .help("Показати файл журналу у Finder (\(fileURL.path))")
+                }
+
+                Button {
+                    state.log.clear()
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .help("Очистити журнал у вікні (файл журналу не змінюється)")
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+
+    private func saveToFile() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText, .log]
+        let stamp = Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))
+        panel.nameFieldStringValue = "iapconnect-\(stamp).log"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try state.log.plainText(levels: filter.levels).write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            state.log.error("Не вдалося зберегти журнал: \(error.localizedDescription)")
         }
     }
 }
