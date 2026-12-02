@@ -48,7 +48,7 @@ enum TemporaryRDPFile {
 /// Бекенд A: Microsoft Windows App (`com.microsoft.rdc.macos`).
 @MainActor
 enum WindowsAppLauncher {
-    static let bundleIdentifier = "com.microsoft.rdc.macos"
+    nonisolated static let bundleIdentifier = "com.microsoft.rdc.macos"
     /// Скільки чекати перед видаленням .rdp — Windows App читає файл асинхронно після запуску.
     static let fileLifetime: Duration = .seconds(30)
 
@@ -77,5 +77,27 @@ enum WindowsAppLauncher {
             try? await Task.sleep(for: fileLifetime)
             TemporaryRDPFile.remove(fileURL)
         }
+    }
+
+    static var isRunning: Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
+    }
+
+    /// Повністю закриває Windows App. Якщо вона не завершилася за `grace`
+    /// (наприклад, показала діалог «Вийти?»), завершує примусово.
+    /// Повертає `false`, якщо Windows App не була запущена.
+    @discardableResult
+    static func quit(grace: Duration = .seconds(4)) async -> Bool {
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
+        guard !apps.isEmpty else { return false }
+        for app in apps { app.terminate() }
+
+        let deadline = ContinuousClock.now + grace
+        while ContinuousClock.now < deadline {
+            if apps.allSatisfy(\.isTerminated) { return true }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        for app in apps where !app.isTerminated { app.forceTerminate() }
+        return true
     }
 }

@@ -105,14 +105,36 @@ struct TunnelPanel: View {
                     }
                 }
 
-                HStack {
-                    Button {
-                        Task { await state.openRDP(for: instance) }
-                    } label: {
-                        Label("Відкрити RDP", systemImage: "play.display")
+                let rdpOpen = state.isRDPOpen(for: instance)
+                HStack(spacing: 10) {
+                    if rdpOpen {
+                        Button(role: .destructive) {
+                            state.closeConnection(for: instance)
+                        } label: {
+                            Label("Закрити RDP", systemImage: "stop.circle.fill")
+                                .frame(minWidth: 110)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                        .controlSize(.large)
+                        .hoverLift()
+                        .help(settings.backend == .windowsApp
+                            ? "Закрити тунель і Windows App"
+                            : "Закрити тунель і вікно FreeRDP")
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                    } else {
+                        Button {
+                            Task { await state.openRDP(for: instance) }
+                        } label: {
+                            Label("Відкрити RDP", systemImage: "play.display")
+                                .frame(minWidth: 110)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .hoverLift()
+                        .disabled(tunnelState.isPending)
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(tunnelState.isPending)
 
                     if tunnelState == .connected, let port = tunnel?.localPort {
                         Button {
@@ -121,24 +143,33 @@ struct TunnelPanel: View {
                         } label: {
                             Label("Скопіювати адресу", systemImage: "doc.on.doc")
                         }
+                        .controlSize(.large)
+                        .hoverLift()
                         .help("127.0.0.1:\(port) — для ручного підключення іншим клієнтом")
                     }
 
-                    if tunnelState.isActive {
-                        Button(role: .destructive) {
-                            state.closeTunnel(for: instance)
-                        } label: {
-                            Label("Закрити тунель", systemImage: "xmark.circle")
+                    if !rdpOpen {
+                        if tunnelState.isActive {
+                            Button(role: .destructive) {
+                                state.closeConnection(for: instance)
+                            } label: {
+                                Label("Закрити тунель", systemImage: "xmark.circle")
+                            }
+                            .controlSize(.large)
+                            .hoverLift()
+                        } else {
+                            Button {
+                                state.openTunnel(for: instance)
+                            } label: {
+                                Label("Тільки тунель", systemImage: "link")
+                            }
+                            .controlSize(.large)
+                            .hoverLift()
+                            .help("Відкрити тунель без запуску RDP-клієнта")
                         }
-                    } else {
-                        Button {
-                            state.openTunnel(for: instance)
-                        } label: {
-                            Label("Тільки тунель", systemImage: "link")
-                        }
-                        .help("Відкрити тунель без запуску RDP-клієнта")
                     }
                 }
+                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: rdpOpen)
 
                 switch settings.backend {
                 case .windowsApp where !WindowsAppLauncher.isInstalled:

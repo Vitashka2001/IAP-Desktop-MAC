@@ -30,7 +30,7 @@ struct IAPConnectApp: App {
                     }
                 }
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(state.selectedInstance == nil || !state.gcloudStatus.isReady)
+                .disabled(state.selectedInstance == nil || !state.gcloudStatus.isReady || state.selectedInstanceHasOpenRDP)
 
                 Button("Відкрити тільки тунель") {
                     if let instance = state.selectedInstance {
@@ -40,9 +40,9 @@ struct IAPConnectApp: App {
                 .keyboardShortcut(.return, modifiers: [.command, .option])
                 .disabled(state.selectedInstance == nil || !state.gcloudStatus.isReady)
 
-                Button("Закрити тунель") {
+                Button(state.selectedInstanceHasOpenRDP ? "Закрити RDP" : "Закрити тунель") {
                     if let instance = state.selectedInstance {
-                        state.closeTunnel(for: instance)
+                        state.closeConnection(for: instance)
                     }
                 }
                 .keyboardShortcut("w", modifiers: [.command, .shift])

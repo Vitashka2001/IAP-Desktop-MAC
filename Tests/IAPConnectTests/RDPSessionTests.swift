@@ -1,0 +1,77 @@
+import Foundation
+import Testing
+@testable import IAPConnect
+
+@Suite("Сесії FreeRDP: як завершилися")
+@MainActor
+struct FreeRDPSessionOutcomeTests {
+    private let key = InstanceKey(project: "demo", zone: "z", name: "vm")
+
+    /// Фейковий FreeRDP: читає stdin, друкує `stderrText` і завершується з кодом `exitCode`
+    /// (або чекає, поки його не вб'ють, якщо `exitCode == nil`).
+    private func fakeFreeRDP(stderrText: String = "", exitCode: Int32?) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let script = dir.appendingPathComponent("sdl-freerdp")
+        let tail = exitCode.map { "exit \($0)" } ?? "sleep 30"
+        try """
+        #!/bin/sh
+        cat > /dev/null
+        printf '%s\\n' '\(stderrText)' >&2
+        \(tail)
+        """.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        return script
+    }
+
+    private func run(_ executable: URL, terminate: Bool = false) async throws -> FreeRDPOutcome? {
+        let sessions = FreeRDPSessions(log: EventLog(maxEntries: 100, fileURL: nil))
+        var outcome: FreeRDPOutcome?
+        sessions.onSessionEnded = { endedKey, result in
+            #expect(endedKey == key)
+            outcome = result
+        }
+        try sessions.launch(executable: executable, arguments: ["/v:127.0.0.1:1", "/p:secret"], instance: key)
+        #expect(sessions.count(for: key) == 1)
+        if terminate {
+            try await Task.sleep(for: .milliseconds(200))
+            sessions.terminate(for: key)
+        }
+        for _ in 0..<50 where outcome == nil {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(sessions.count(for: key) == 0)
+        return outcome
+    }
+
+    @Test func userClosedWindow() async throws {
+        #expect(try await run(fakeFreeRDP(exitCode: 0)) == .normal)
+    }
+
+    @Test func wrongPasswordIsRecognised() async throws {
+        let outcome = try await run(fakeFreeRDP(stderrText: "[ERROR] ERRCONNECT_LOGON_FAILURE [0x00020014]", exitCode: 132))
+        guard case .authenticationFailed = outcome else {
+            Issue.record("очікувалась помилка автентифікації, отримано \(String(describing: outcome))")
+            return
+        }
+    }
+
+    @Test func otherErrorsAreFailures() async throws {
+        let outcome = try await run(fakeFreeRDP(stderrText: "[ERROR] ERRCONNECT_CONNECT_FAILED", exitCode: 141))
+        guard case .failed = outcome else {
+            Issue.record("очікувалась помилка, отримано \(String(describing: outcome))")
+            return
+        }
+    }
+
+    @Test func closedByApp() async throws {
+        #expect(try await run(fakeFreeRDP(exitCode: nil), terminate: true) == .closedByApp)
+    }
+
+    @Test func authenticationFailureDetection() {
+        #expect(FreeRDPErrorParser.isAuthenticationFailure("x ERRCONNECT_LOGON_FAILURE y"))
+        #expect(FreeRDPErrorParser.isAuthenticationFailure("ERRCONNECT_WRONG_PASSWORD"))
+        #expect(!FreeRDPErrorParser.isAuthenticationFailure("ERRCONNECT_CONNECT_FAILED"))
+        #expect(!FreeRDPErrorParser.isAuthenticationFailure(""))
+    }
+}

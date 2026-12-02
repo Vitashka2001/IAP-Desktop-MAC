@@ -131,6 +131,7 @@ struct LogView: View {
                 .help("Очистити журнал у вікні (файл журналу не змінюється)")
             }
             .buttonStyle(.borderless)
+            .hoverHighlight()
         }
     }
 

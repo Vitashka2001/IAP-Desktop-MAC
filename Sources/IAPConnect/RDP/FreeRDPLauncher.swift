@@ -2,6 +2,17 @@ import Darwin
 import Foundation
 import Observation
 
+/// Чим завершилася сесія FreeRDP.
+enum FreeRDPOutcome: Equatable {
+    /// Користувач закрив вікно або вийшов із Windows.
+    case normal
+    /// Сесію закрила сама програма (кнопка «Закрити RDP», вихід).
+    case closedByApp
+    /// Сервер відхилив логін/пароль — можна запитати їх знову.
+    case authenticationFailed(String)
+    case failed(String)
+}
+
 /// Запущені сесії FreeRDP (окремі процеси). Пароль передається тільки через stdin.
 @MainActor
 @Observable
@@ -16,7 +27,10 @@ final class FreeRDPSessions {
     private(set) var sessions: [UUID: Session] = [:]
 
     @ObservationIgnored private var processes: [UUID: Process] = [:]
+    @ObservationIgnored private var closingByApp: Set<UUID> = []
     @ObservationIgnored private let log: EventLog
+    /// Викликається після завершення кожної сесії (вже після видалення її зі списку).
+    @ObservationIgnored var onSessionEnded: ((InstanceKey, FreeRDPOutcome) -> Void)?
 
     init(log: EventLog) {
         self.log = log
@@ -78,16 +92,33 @@ final class FreeRDPSessions {
     private func finished(_ id: UUID, key: InstanceKey, status: Int32, output: String) {
         processes.removeValue(forKey: id)
         sessions.removeValue(forKey: id)
-        if let problem = FreeRDPErrorParser.describe(exitCode: status, stderr: output) {
+        let outcome: FreeRDPOutcome
+        if closingByApp.remove(id) != nil {
+            outcome = .closedByApp
+            log.info("[\(key.name)] Сесію FreeRDP закрито")
+        } else if let problem = FreeRDPErrorParser.describe(exitCode: status, stderr: output) {
             log.error("[\(key.name)] FreeRDP: \(problem)")
+            outcome = FreeRDPErrorParser.isAuthenticationFailure(output) ? .authenticationFailed(problem) : .failed(problem)
         } else {
             log.info("[\(key.name)] Сесію FreeRDP завершено")
+            outcome = .normal
+        }
+        onSessionEnded?(key, outcome)
+    }
+
+    /// Закриває всі сесії однієї ВМ.
+    func terminate(for key: InstanceKey) {
+        for (id, session) in sessions where session.instance == key {
+            guard let process = processes[id], process.isRunning else { continue }
+            closingByApp.insert(id)
+            process.terminate()
         }
     }
 
     /// Для виходу з програми.
     func terminateAll() {
-        for process in processes.values where process.isRunning {
+        for (id, process) in processes where process.isRunning {
+            closingByApp.insert(id)
             process.terminate()
         }
     }

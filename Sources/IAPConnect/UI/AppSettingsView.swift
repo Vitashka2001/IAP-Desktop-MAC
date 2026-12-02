@@ -34,15 +34,18 @@ struct AppSettingsView: View {
 
                 HStack {
                     Button("Обрати…", action: choosePath)
+                        .hoverLift()
                     Button("Скинути") {
                         customPath = ""
                         Task { await state.setCustomGCloudPath(nil) }
                     }
+                    .hoverLift()
                     Spacer()
                     Button("Застосувати й перевірити") {
                         Task { await state.setCustomGCloudPath(customPath) }
                     }
                     .keyboardShortcut(.defaultAction)
+                    .hoverLift()
                 }
             }
 
@@ -64,8 +67,10 @@ struct AppSettingsView: View {
                         freeRDPPath = ""
                         state.setCustomFreeRDPPath(nil)
                     }
+                    .hoverLift()
                     Spacer()
                     Button("Застосувати") { state.setCustomFreeRDPPath(freeRDPPath) }
+                        .hoverLift()
                 }
             }
         }

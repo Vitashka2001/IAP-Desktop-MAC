@@ -67,10 +67,18 @@ final class AppState {
 
     private(set) var preferences = AppPreferences()
 
+    /// ВМ, для яких натиснуто «Відкрити RDP», і яким клієнтом.
+    private(set) var rdpSessions: [InstanceKey: ConnectionSettings.Backend] = [:]
+    /// Поточний запит облікових даних (показується як аркуш у головному вікні).
+    private(set) var credentialsRequest: CredentialsRequest?
+    /// Збільшується після кожного збереження налаштувань — щоб відкрита вкладка налаштувань перечитала їх.
+    private(set) var settingsRevision = 0
+
     @ObservationIgnored private let preferencesStore: JSONFileStore<AppPreferences>?
     @ObservationIgnored private var loginTask: Task<Void, Never>?
     @ObservationIgnored private var didBootstrap = false
     @ObservationIgnored private var instancesLoadToken = 0
+    @ObservationIgnored private var credentialsContinuation: CheckedContinuation<CredentialsResponse?, Never>?
 
     init(keychain: KeychainStore = .default) {
         tunnels = TunnelManager(log: log)
@@ -79,6 +87,9 @@ final class AppState {
         preferencesStore = try? JSONFileStore<AppPreferences>(fileName: "preferences.json")
 
         connectionStore = Self.makeConnectionStore(log: log)
+        freeRDPSessions.onSessionEnded = { [weak self] key, outcome in
+            self?.freeRDPSessionEnded(key, outcome: outcome)
+        }
         do {
             preferences = try preferencesStore?.load() ?? AppPreferences()
         } catch {
@@ -91,6 +102,7 @@ final class AppState {
     func bootstrap() async {
         guard !didBootstrap else { return }
         didBootstrap = true
+        observeWindowsApp()
         log.info("IAP Connect \(Self.appVersion) запущено")
         await cleanUpOrphanTunnels()
         await reloadGCloud()
@@ -283,7 +295,11 @@ final class AppState {
     }
 
     func connectionSettings(for instance: ComputeInstance) -> ConnectionSettings {
-        connectionStore.settings(project: selectedProjectID, instance: instance.name)
+        connectionSettings(for: instance.key(project: selectedProjectID))
+    }
+
+    func connectionSettings(for key: InstanceKey) -> ConnectionSettings {
+        connectionStore.settings(project: key.project, instance: key.name)
     }
 
     @discardableResult
@@ -295,9 +311,14 @@ final class AppState {
         if instance.status != .running {
             log.warning("[\(instance.name)] ВМ має статус \(instance.rawStatus) — тунель, найімовірніше, не відкриється")
         }
+        let key = instance.key(project: selectedProjectID)
+        if tunnels.tunnel(for: key)?.state.isActive != true {
+            // Новий тунель: позначка RDP від попереднього (впалого) тунелю вже недійсна.
+            rdpSessions[key] = nil
+        }
         do {
             return try tunnels.open(
-                key: instance.key(project: selectedProjectID),
+                key: key,
                 gcloud: client,
                 settings: connectionSettings(for: instance)
             )
@@ -307,12 +328,27 @@ final class AppState {
         }
     }
 
-    func closeTunnel(for instance: ComputeInstance) {
-        tunnels.close(instance.key(project: selectedProjectID))
+    /// Чи відкрито RDP для ВМ (тоді головна кнопка — «Закрити RDP»).
+    func isRDPOpen(_ key: InstanceKey) -> Bool {
+        rdpSessions[key] != nil && (tunnels.tunnel(for: key)?.state.isActive ?? false)
     }
 
-    func closeTunnel(_ key: InstanceKey) {
-        tunnels.close(key)
+    func isRDPOpen(for instance: ComputeInstance) -> Bool {
+        isRDPOpen(instance.key(project: selectedProjectID))
+    }
+
+    /// Закриває підключення до ВМ: якщо відкрито RDP — разом із клієнтом, інакше тільки тунель.
+    func closeConnection(_ key: InstanceKey) {
+        if isRDPOpen(key) {
+            closeRDP(key)
+        } else {
+            rdpSessions[key] = nil
+            tunnels.close(key)
+        }
+    }
+
+    func closeConnection(for instance: ComputeInstance) {
+        closeConnection(instance.key(project: selectedProjectID))
     }
 
     /// Чи є у вибраної ВМ активний тунель (для меню).
@@ -321,36 +357,105 @@ final class AppState {
         return tunnel(for: instance)?.state.isActive ?? false
     }
 
+    var selectedInstanceHasOpenRDP: Bool {
+        guard let instance = selectedInstance else { return false }
+        return isRDPOpen(for: instance)
+    }
+
     /// Відкриває (або перевикористовує) тунель і запускає RDP-клієнт.
     func openRDP(for instance: ComputeInstance) async {
+        let key = instance.key(project: selectedProjectID)
+        let tunnelWasActive = tunnels.tunnel(for: key)?.state.isActive ?? false
         guard let tunnel = openTunnel(for: instance) else { return }
+        let settings = connectionSettings(for: key)
+        rdpSessions[key] = settings.backend
+
         do {
             try await tunnel.waitUntilReady()
         } catch {
+            rdpSessions[key] = nil
             log.error("[\(instance.name)] RDP не запущено: \(error.localizedDescription)")
             return
         }
+        // Поки чекали на тунель, користувач міг натиснути «Закрити RDP».
+        guard rdpSessions[key] != nil else { return }
 
-        let settings = connectionSettings(for: instance)
         switch settings.backend {
         case .windowsApp:
-            await launchWindowsApp(instance: instance, port: tunnel.localPort, settings: settings)
+            await launchWindowsApp(key: key, port: tunnel.localPort, settings: settings)
         case .freeRDP:
-            await launchFreeRDP(instance: instance, port: tunnel.localPort, settings: settings)
+            await launchFreeRDP(key: key, tunnel: tunnel, settings: settings, keepTunnelOnCancel: tunnelWasActive)
         }
     }
 
-    private func launchWindowsApp(instance: ComputeInstance, port: UInt16, settings: ConnectionSettings) async {
+    /// «Закрити RDP»: закриває клієнт (FreeRDP або всю Windows App) і тунель.
+    private func closeRDP(_ key: InstanceKey) {
+        guard let backend = rdpSessions.removeValue(forKey: key) else { return }
+        if credentialsRequest?.key == key {
+            completeCredentials(nil)
+        }
+        tunnels.close(key)
+
+        switch backend {
+        case .freeRDP:
+            freeRDPSessions.terminate(for: key)
+        case .windowsApp:
+            // Windows App — одна програма на всі підключення: не закриваємо її,
+            // поки через неї працюють інші наші ВМ.
+            let others = rdpSessions
+                .filter { $0.value == .windowsApp && isRDPOpen($0.key) }
+                .map(\.key.name)
+                .sorted()
+            guard others.isEmpty else {
+                log.info("[\(key.name)] Тунель закрито; Windows App лишається відкритою — у ній є інші сесії: \(others.joined(separator: ", "))")
+                return
+            }
+            Task {
+                if await WindowsAppLauncher.quit() {
+                    log.info("[\(key.name)] Windows App закрито")
+                }
+            }
+        }
+    }
+
+    private func launchWindowsApp(key: InstanceKey, port: UInt16, settings: ConnectionSettings) async {
         do {
             try await WindowsAppLauncher.launch(
                 host: "127.0.0.1",
                 port: port,
                 settings: settings,
-                connectionName: instance.name
+                connectionName: key.name
             )
-            log.success("[\(instance.name)] Windows App запущено → 127.0.0.1:\(port)")
+            log.success("[\(key.name)] Windows App запущено → 127.0.0.1:\(port)")
         } catch {
-            log.error("[\(instance.name)] Не вдалося запустити Windows App: \(error.localizedDescription)")
+            rdpSessions[key] = nil
+            log.error("[\(key.name)] Не вдалося запустити Windows App: \(error.localizedDescription)")
+        }
+    }
+
+    /// Користувач сам закрив Windows App — її сесій більше немає, тож закриваємо їхні тунелі.
+    private func windowsAppDidTerminate() {
+        let keys = rdpSessions.filter { $0.value == .windowsApp }.map(\.key)
+        for key in keys {
+            rdpSessions[key] = nil
+            if tunnels.tunnel(for: key)?.state.isActive == true {
+                log.info("[\(key.name)] Windows App закрито — закриваю тунель")
+                tunnels.close(key)
+            }
+        }
+    }
+
+    private func observeWindowsApp() {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard app?.bundleIdentifier == WindowsAppLauncher.bundleIdentifier else { return }
+            MainActor.assumeIsolated {
+                AppState.shared.windowsAppDidTerminate()
+            }
         }
     }
 
@@ -358,48 +463,144 @@ final class AppState {
         FreeRDPLocator.locate(customPath: preferences.freeRDPPath)
     }
 
-    private func launchFreeRDP(instance: ComputeInstance, port: UInt16, settings: ConnectionSettings) async {
+    /// Запускає FreeRDP. Якщо пароля немає (або сервер його відхилив) — спершу показує
+    /// власне вікно входу, щоб FreeRDP не відкривав своє.
+    private func launchFreeRDP(
+        key: InstanceKey,
+        tunnel: IAPTunnel,
+        settings initialSettings: ConnectionSettings,
+        keepTunnelOnCancel: Bool,
+        errorMessage: String? = nil
+    ) async {
         guard let executable = freeRDPExecutable else {
-            log.error("[\(instance.name)] FreeRDP не знайдено. Встановіть: \(FreeRDPLocator.installHint)")
+            rdpSessions[key] = nil
+            log.error("[\(key.name)] FreeRDP не знайдено. Встановіть: \(FreeRDPLocator.installHint)")
             return
         }
         if FreeRDPLocator.needsXQuartz(executable) {
-            log.warning("[\(instance.name)] \(executable.lastPathComponent) потребує XQuartz; рекомендовано sdl-freerdp")
+            log.warning("[\(key.name)] \(executable.lastPathComponent) потребує XQuartz; рекомендовано sdl-freerdp")
         }
 
+        var settings = initialSettings
         var password: String?
-        if settings.automaticLogon, !settings.username.isEmpty {
-            let account = keychainAccount(for: instance, username: settings.username)
+        if errorMessage == nil, settings.automaticLogon, !settings.username.isEmpty {
+            let account = keychainAccount(for: key, username: settings.username)
             let keychain = self.keychain
             do {
                 // Читання може показати діалог доступу до Keychain — не блокуємо головний потік.
                 password = try await Task.detached { try keychain.password(account: account) }.value
             } catch {
-                log.error("[\(instance.name)] Не вдалося прочитати пароль з Keychain: \(error.localizedDescription)")
+                log.warning("[\(key.name)] Не вдалося прочитати пароль з Keychain: \(error.localizedDescription)")
+            }
+        }
+
+        // Без NLA FreeRDP не питає пароль — його вводять на екрані входу Windows.
+        let needsPrompt = errorMessage != nil
+            || (settings.networkLevelAuthentication && (settings.username.isEmpty || password == nil))
+        if needsPrompt {
+            let request = CredentialsRequest(
+                key: key,
+                address: "127.0.0.1:\(tunnel.localPort)",
+                username: settings.username,
+                domain: settings.domain,
+                errorMessage: errorMessage,
+                rememberByDefault: settings.automaticLogon || errorMessage != nil
+            )
+            guard let response = await requestCredentials(request) else {
+                // Скасовано у вікні входу (або натиснуто «Закрити RDP»).
+                guard rdpSessions[key] != nil else { return }
+                log.info("[\(key.name)] Вхід скасовано")
+                if keepTunnelOnCancel {
+                    rdpSessions[key] = nil
+                } else {
+                    closeRDP(key)
+                }
                 return
             }
-            if password == nil {
-                log.warning("[\(instance.name)] Пароль для \(settings.qualifiedUsername) не збережено — FreeRDP запитає його сам")
+            guard rdpSessions[key] != nil else { return }
+
+            settings.username = response.username
+            settings.domain = response.domain
+            password = response.password
+            if response.remember {
+                settings.automaticLogon = true
+                saveConnectionSettings(settings, newPassword: response.password, key: key)
+            } else if settings.username != initialSettings.username || settings.domain != initialSettings.domain {
+                saveConnectionSettings(settings, newPassword: nil, key: key)
+            }
+            // Пароль із вікна входу передаємо FreeRDP незалежно від «Автоматичного входу».
+            settings.automaticLogon = true
+
+            do {
+                try await tunnel.waitUntilReady()
+            } catch {
+                rdpSessions[key] = nil
+                log.error("[\(key.name)] RDP не запущено: \(error.localizedDescription)")
+                return
             }
         }
 
         do {
             let arguments = try FreeRDPArguments.build(
                 host: "127.0.0.1",
-                port: port,
+                port: tunnel.localPort,
                 settings: settings,
                 password: password,
-                title: "\(instance.name) — IAP Connect"
+                title: "\(key.name) — IAP Connect"
             )
-            try freeRDPSessions.launch(
-                executable: executable,
-                arguments: arguments,
-                instance: instance.key(project: selectedProjectID)
-            )
-            log.success("[\(instance.name)] FreeRDP запущено → 127.0.0.1:\(port)\(password == nil ? "" : " (автовхід)")")
+            try freeRDPSessions.launch(executable: executable, arguments: arguments, instance: key)
+            log.success("[\(key.name)] FreeRDP запущено → 127.0.0.1:\(tunnel.localPort)\(password == nil ? "" : " (автовхід)")")
         } catch {
-            log.error("[\(instance.name)] Не вдалося запустити FreeRDP: \(error.localizedDescription)")
+            rdpSessions[key] = nil
+            log.error("[\(key.name)] Не вдалося запустити FreeRDP: \(error.localizedDescription)")
         }
+    }
+
+    private func freeRDPSessionEnded(_ key: InstanceKey, outcome: FreeRDPOutcome) {
+        guard rdpSessions[key] == .freeRDP, freeRDPSessions.count(for: key) == 0 else { return }
+        switch outcome {
+        case .closedByApp:
+            break
+        case .normal:
+            // Вікно FreeRDP закрили — RDP закрито, тунель більше не потрібен.
+            log.info("[\(key.name)] RDP-сесію закрито — закриваю тунель")
+            closeRDP(key)
+        case .authenticationFailed:
+            guard let tunnel = tunnels.tunnel(for: key), tunnel.state.isActive else {
+                rdpSessions[key] = nil
+                return
+            }
+            Task {
+                await launchFreeRDP(
+                    key: key,
+                    tunnel: tunnel,
+                    settings: connectionSettings(for: key),
+                    keepTunnelOnCancel: false,
+                    errorMessage: "Сервер відхилив ім'я користувача або пароль. Спробуйте ще раз."
+                )
+            }
+        case .failed:
+            // Тунель лишаємо (він може перепідключитися), кнопка знову — «Відкрити RDP».
+            rdpSessions[key] = nil
+        }
+    }
+
+    // MARK: - Вікно входу
+
+    private func requestCredentials(_ request: CredentialsRequest) async -> CredentialsResponse? {
+        completeCredentials(nil)
+        return await withCheckedContinuation { continuation in
+            credentialsContinuation = continuation
+            credentialsRequest = request
+        }
+    }
+
+    /// Викликається вікном входу: `nil` — скасовано.
+    func completeCredentials(_ response: CredentialsResponse?) {
+        credentialsRequest = nil
+        let continuation = credentialsContinuation
+        credentialsContinuation = nil
+        continuation?.resume(returning: response)
     }
 
     func setCustomFreeRDPPath(_ path: String?) {
@@ -416,7 +617,11 @@ final class AppState {
     // MARK: - Налаштування підключення та Keychain
 
     private func keychainAccount(for instance: ComputeInstance, username: String) -> String {
-        KeychainStore.account(project: selectedProjectID, instance: instance.name, username: username)
+        keychainAccount(for: instance.key(project: selectedProjectID), username: username)
+    }
+
+    private func keychainAccount(for key: InstanceKey, username: String) -> String {
+        KeychainStore.account(project: key.project, instance: key.name, username: username)
     }
 
     func hasStoredPassword(for instance: ComputeInstance, username: String) -> Bool {
@@ -434,29 +639,35 @@ final class AppState {
     /// Зберігає налаштування в JSON, а пароль (якщо введено) — тільки в Keychain.
     @discardableResult
     func saveConnectionSettings(_ settings: ConnectionSettings, newPassword: String?, for instance: ComputeInstance) -> Bool {
+        saveConnectionSettings(settings, newPassword: newPassword, key: instance.key(project: selectedProjectID))
+    }
+
+    @discardableResult
+    func saveConnectionSettings(_ settings: ConnectionSettings, newPassword: String?, key: InstanceKey) -> Bool {
         let errors = settings.validationErrors
         guard errors.isEmpty else {
-            log.error("[\(instance.name)] Налаштування не збережено: \(errors.joined(separator: "; "))")
+            log.error("[\(key.name)] Налаштування не збережено: \(errors.joined(separator: "; "))")
             return false
         }
         do {
             if let password = newPassword, !password.isEmpty {
                 guard !settings.username.isEmpty else {
-                    log.error("[\(instance.name)] Вкажіть ім'я користувача, щоб зберегти пароль")
+                    log.error("[\(key.name)] Вкажіть ім'я користувача, щоб зберегти пароль")
                     return false
                 }
                 try keychain.setPassword(
                     password,
-                    account: keychainAccount(for: instance, username: settings.username),
-                    label: "IAP Connect — \(instance.name) (\(settings.qualifiedUsername))"
+                    account: keychainAccount(for: key, username: settings.username),
+                    label: "IAP Connect — \(key.name) (\(settings.qualifiedUsername))"
                 )
-                log.info("[\(instance.name)] Пароль для \(settings.qualifiedUsername) збережено в Keychain")
+                log.info("[\(key.name)] Пароль для \(settings.qualifiedUsername) збережено в Keychain")
             }
-            try connectionStore.save(settings, project: selectedProjectID, instance: instance.name)
-            log.success("[\(instance.name)] Налаштування підключення збережено")
+            try connectionStore.save(settings, project: key.project, instance: key.name)
+            log.success("[\(key.name)] Налаштування підключення збережено")
+            settingsRevision += 1
             return true
         } catch {
-            log.error("[\(instance.name)] Не вдалося зберегти налаштування: \(error.localizedDescription)")
+            log.error("[\(key.name)] Не вдалося зберегти налаштування: \(error.localizedDescription)")
             return false
         }
     }
@@ -504,6 +715,7 @@ final class AppState {
 
     func shutdown() {
         loginTask?.cancel()
+        completeCredentials(nil)
         freeRDPSessions.terminateAll()
         tunnels.terminateAll()
         TemporaryRDPFile.purgeAll()
@@ -518,4 +730,23 @@ final class AppState {
             log.warning("Не вдалося зберегти preferences.json: \(error.localizedDescription)")
         }
     }
+}
+
+/// Запит облікових даних Windows перед запуском FreeRDP.
+struct CredentialsRequest: Identifiable {
+    let id = UUID()
+    let key: InstanceKey
+    let address: String
+    let username: String
+    let domain: String
+    /// Пояснення, чому запитуємо знову (наприклад, невірний пароль).
+    let errorMessage: String?
+    let rememberByDefault: Bool
+}
+
+struct CredentialsResponse {
+    let username: String
+    let domain: String
+    let password: String
+    let remember: Bool
 }

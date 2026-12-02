@@ -158,6 +158,17 @@ enum FreeRDPErrorParser {
         ("ERRCONNECT_DNS_NAME_NOT_FOUND", "адресу не знайдено"),
     ]
 
+    private static let authenticationCodes = [
+        "ERRCONNECT_LOGON_FAILURE",
+        "ERRCONNECT_AUTHENTICATION_FAILED",
+        "ERRCONNECT_WRONG_PASSWORD",
+    ]
+
+    /// Сервер відхилив облікові дані — є сенс запитати їх ще раз.
+    static func isAuthenticationFailure(_ stderr: String) -> Bool {
+        authenticationCodes.contains { stderr.contains($0) }
+    }
+
     /// `nil` — сесія завершилася штатно.
     static func describe(exitCode: Int32, stderr: String) -> String? {
         for (code, text) in known where stderr.contains(code) {

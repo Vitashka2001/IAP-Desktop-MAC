@@ -68,7 +68,8 @@ struct ConnectionSettingsView: View {
         nonmutating set { editorState.wrappedValue = newValue }
     }
 
-    private var editorID: String { "\(state.selectedProjectID)/\(instance.name)" }
+    /// Ревізія — щоб підхопити налаштування, збережені з вікна входу.
+    private var editorID: String { "\(state.selectedProjectID)/\(instance.name)#\(state.settingsRevision)" }
 
     var body: some View {
         Group {
@@ -158,6 +159,7 @@ private struct ConnectionSettingsForm: View {
                         editor.deletePassword(using: state, instance: instance)
                     }
                     .controlSize(.small)
+                    .hoverLift()
                 }
             }
         } header: {
@@ -174,7 +176,7 @@ private struct ConnectionSettingsForm: View {
         case .windowsApp:
             return "Windows App: підставляється тільки ім'я користувача, пароль вводиться у вікні Windows App (macOS не дозволяє передати його через .rdp)."
         case .freeRDP:
-            return "FreeRDP: пароль береться з Keychain для автоматичного входу."
+            return "FreeRDP: пароль береться з Keychain для автоматичного входу. Якщо його не збережено, IAP Connect запитає логін і пароль перед підключенням."
         }
     }
 
@@ -234,6 +236,7 @@ private struct ConnectionSettingsForm: View {
                         .truncationMode(.middle)
                     Spacer()
                     Button("Обрати…", action: chooseFolder)
+                        .hoverLift()
                 }
             }
             Toggle("Принтери", isOn: $editor.draft.redirectPrinters)
@@ -248,6 +251,7 @@ private struct ConnectionSettingsForm: View {
     private var footer: some View {
         HStack {
             Button("Скинути до типових…") { confirmReset = true }
+                .hoverLift()
             Spacer()
             let errors = editor.draft.validationErrors
             if !errors.isEmpty {
@@ -257,10 +261,12 @@ private struct ConnectionSettingsForm: View {
                     .lineLimit(1)
             }
             Button("Скасувати") { editor.revert(using: state, instance: instance) }
+                .hoverLift()
                 .disabled(!editor.isDirty)
             Button("Зберегти") { editor.save(using: state, instance: instance) }
                 .keyboardShortcut("s", modifiers: .command)
                 .buttonStyle(.borderedProminent)
+                .hoverLift()
                 .disabled(!editor.isDirty || !errors.isEmpty)
         }
     }
@@ -308,6 +314,7 @@ struct FreeRDPStatusView: View {
                     NSPasteboard.general.setString(FreeRDPLocator.installHint, forType: .string)
                 }
                 .controlSize(.small)
+                .hoverLift()
             }
             .font(.caption)
         }

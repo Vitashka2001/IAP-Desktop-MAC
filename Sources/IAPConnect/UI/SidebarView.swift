@@ -14,8 +14,13 @@ struct SidebarView: View {
             List(selection: $state.selectedInstanceID) {
                 Section {
                     ForEach(state.filteredInstances) { instance in
-                        InstanceRow(instance: instance, tunnel: state.tunnel(for: instance))
-                            .tag(instance.id)
+                        InstanceRow(
+                            instance: instance,
+                            tunnel: state.tunnel(for: instance),
+                            rdpOpen: state.isRDPOpen(for: instance)
+                        )
+                        .hoverRow()
+                        .tag(instance.id)
                     }
                 } header: {
                     HStack {
@@ -32,6 +37,7 @@ struct SidebarView: View {
                     Section("Активні тунелі (\(active.count))") {
                         ForEach(active) { tunnel in
                             ActiveTunnelRow(tunnel: tunnel, showProject: tunnel.key.project != state.selectedProjectID)
+                                .hoverRow()
                         }
                     }
                 }
@@ -77,6 +83,7 @@ struct SidebarView: View {
 struct InstanceRow: View {
     let instance: ComputeInstance
     let tunnel: IAPTunnel?
+    var rdpOpen = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -97,9 +104,9 @@ struct InstanceRow: View {
             Spacer(minLength: 4)
 
             if let tunnel, tunnel.state.isActive {
-                Image(systemName: tunnel.state == .connected ? "link" : "ellipsis")
+                Image(systemName: tunnel.state != .connected ? "ellipsis" : (rdpOpen ? "play.display" : "link"))
                     .foregroundStyle(tunnel.state.color)
-                    .help("\(tunnel.state.title) · порт \(tunnel.localPort)")
+                    .help("\(rdpOpen ? "RDP відкрито" : tunnel.state.title) · порт \(tunnel.localPort)")
             }
         }
         .padding(.vertical, 2)
@@ -132,14 +139,22 @@ struct ActiveTunnelRow: View {
                     .foregroundStyle(.secondary)
                     .help("Перепідключень: \(tunnel.reconnectCount)")
             }
+            let rdpOpen = state.isRDPOpen(tunnel.key)
+            if rdpOpen {
+                Image(systemName: "play.display")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help("RDP відкрито")
+            }
             Button {
-                state.closeTunnel(tunnel.key)
+                state.closeConnection(tunnel.key)
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.borderless)
-            .help("Закрити тунель")
+            .hoverHighlight()
+            .help(rdpOpen ? "Закрити RDP і тунель" : "Закрити тунель")
         }
     }
 }
@@ -182,6 +197,7 @@ struct ProjectSelectorView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            .hoverHighlight()
             .disabled(!state.gcloudStatus.isReady)
         }
         .onAppear { draft = state.selectedProjectID }
@@ -213,8 +229,11 @@ struct AccountFooterView: View {
             if state.isLoggingIn {
                 ProgressView().controlSize(.small)
                 Button("Скасувати") { state.cancelLogin() }
+                    .hoverLift()
             } else if state.activeAccount == nil {
                 Button("Увійти") { state.login() }
+                    .buttonStyle(.borderedProminent)
+                    .hoverLift()
                     .disabled(!state.gcloudStatus.isReady)
             } else {
                 Menu {
@@ -238,6 +257,7 @@ struct AccountFooterView: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .hoverHighlight()
             }
         }
     }

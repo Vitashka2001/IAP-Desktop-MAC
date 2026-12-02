@@ -20,6 +20,18 @@ struct ContentView: View {
             // Кількість активних тунелів — на іконці в Dock.
             NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
         }
+        .sheet(item: credentialsBinding) { request in
+            CredentialsSheet(request: request)
+                .environment(state)
+        }
+    }
+
+    /// Закриття аркуша (Esc) = скасування входу.
+    private var credentialsBinding: Binding<CredentialsRequest?> {
+        Binding(
+            get: { state.credentialsRequest },
+            set: { if $0 == nil { state.completeCredentials(nil) } }
+        )
     }
 
     @ViewBuilder
@@ -73,9 +85,11 @@ struct GCloudProblemView: View {
                 SettingsLink {
                     Text("Вказати шлях до gcloud…")
                 }
+                .hoverLift()
                 Button("Шукати знову") {
                     Task { await state.reloadGCloud() }
                 }
+                .hoverLift()
             }
             Spacer()
         }
