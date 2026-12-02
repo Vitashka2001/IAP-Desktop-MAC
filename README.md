@@ -6,7 +6,7 @@
 Програма запускає `gcloud compute start-iap-tunnel` як дочірній процес, автоматично обирає
 вільний локальний порт і відкриває RDP-клієнт (Microsoft Windows App або FreeRDP) на `127.0.0.1:<порт>`.
 
-> Статус: **етап 2** (налаштування підключення + Keychain). Див. [дорожню карту](#дорожня-карта).
+> Статус: **етап 3** (FreeRDP з автовходом). Див. [дорожню карту](#дорожня-карта).
 
 ## Можливості
 
@@ -22,6 +22,9 @@
   автовхід, таймаут, порт, роздільність, глибина кольору, панель підключення, звук, мікрофон, буфер обміну,
   папка, принтери, поєднання клавіш Windows, NLA, автоперепідключення.
 - Паролі зберігаються тільки в macOS Keychain (ключ: проєкт/ВМ/користувач).
+- **FreeRDP** (`sdl-freerdp` з Homebrew) зі справжнім автовходом. Усі аргументи, включно з паролем,
+  передаються через stdin (`/args-from:stdin`), тому в `ps` видно тільки `sdl-freerdp /args-from:stdin`.
+  Помилки входу (невірний пароль, заблокований акаунт, NLA) пояснюються в журналі.
 - Журнал подій з часом.
 
 ## Вимоги
@@ -30,7 +33,8 @@
 - [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) з Python 3.10+.
 - Роль **IAP-secured Tunnel User** (`roles/iap.tunnelResourceAccessor`) на проєкт або ВМ.
 - Правило файрволу GCP, що пускає `35.235.240.0/20` на TCP 3389.
-- [Windows App](https://apps.apple.com/app/windows-app/id1295203466) від Microsoft (бекенд за замовчуванням).
+- [Windows App](https://apps.apple.com/app/windows-app/id1295203466) від Microsoft (бекенд за замовчуванням)
+  та/або FreeRDP: `brew install freerdp` (використовується `sdl-freerdp`, XQuartz не потрібен).
 - Для збірки: Command Line Tools (`xcode-select --install`) зі Swift 6. Xcode **не** потрібен.
 
 ### Встановлення gcloud без Homebrew
@@ -46,16 +50,26 @@ tar -xzf google-cloud-cli-darwin-arm.tar.gz -C ~
 ## Збірка та запуск
 
 ```bash
+make signing     # один раз: локальний сертифікат для стабільного підпису (див. нижче)
 make test        # тести (Swift Testing)
-make app         # build/IAP Connect.app (release, ad-hoc підпис)
+make test-freerdp # перевірка аргументів на справжньому sdl-freerdp (~20 с)
+make app         # build/IAP Connect.app (release)
 make run         # debug-збірка + запуск
 make install     # копіює .app в ~/Applications
 ```
 
 Або напряму: `swift build`, `swift test`, `scripts/build-app.sh`.
 
-Під час першого запуску ad-hoc підписаної програми macOS може попередити про невідомого розробника:
-відкрийте її через контекстне меню **Відкрити**.
+### Підпис і доступ до Keychain
+
+macOS прив'язує дозвіл на читання пароля з Keychain до підпису програми. Ad-hoc підпис змінюється
+з кожною збіркою, тому після кожного оновлення знову з'являвся б запит доступу.
+`make signing` (`scripts/setup-signing.sh`) один раз створює самопідписаний сертифікат
+«IAP Connect Local Signing» в окремому keychain `~/Library/Keychains/iapconnect-signing.keychain-db`
+(пароль до нього лежить у login keychain). Після цього `make app` підписує програму цим сертифікатом,
+і «Завжди дозволяти» в діалозі Keychain запам'ятовується назавжди. Налаштовувати довіру до сертифіката
+не потрібно. Стан: `scripts/setup-signing.sh --status`, видалення: `--remove`.
+Без сертифіката збірка підписується ad-hoc.
 
 ### Діагностика
 
@@ -73,6 +87,7 @@ IAPCONNECT_LOG_STDERR=1 "build/IAP Connect.app/Contents/MacOS/IAPConnect"
 4. Оберіть ВМ і натисніть **Відкрити RDP**. Програма підніме тунель і відкриє Windows App.
    **Тільки тунель** відкриває тунель без клієнта (наприклад, щоб підключитися вручну до `127.0.0.1:<порт>`).
 5. **Закрити тунель** зупиняє процес gcloud.
+   Для FreeRDP при першому читанні пароля macOS спитає дозвіл на доступ до Keychain: натисніть **Завжди дозволяти**.
 6. Вкладка **Налаштування підключення** задає параметри для вибраної ВМ, кнопка **Зберегти** (⌘S) їх застосовує.
    Порожнє поле пароля означає «не змінювати збережений».
 
@@ -95,12 +110,13 @@ Sources/IAPConnect/
 ├── App/        точка входу, AppDelegate (завершення тунелів), AppState
 ├── GCloud/     пошук gcloud, запуск процесів, моделі JSON, розбір помилок
 ├── Tunnel/     IAPTunnel (процес + стан), TunnelManager, PortAllocator, розбір stderr
-├── RDP/        генерація .rdp, запуск Windows App
+├── RDP/        генерація .rdp і запуск Windows App; аргументи, пошук і сесії FreeRDP
 ├── Settings/   ConnectionSettings (по ВМ), AppPreferences, JSON-сховище
 ├── Logging/    журнал подій
 └── UI/         SwiftUI-представлення
 Tests/IAPConnectTests/   модульні тести + інтеграційні тести тунелю з фейковим gcloud
 scripts/build-app.sh     збірка .app без Xcode
+scripts/setup-signing.sh локальний сертифікат для стабільного підпису
 ```
 
 ### Примітка для розробки без Xcode
@@ -119,11 +135,15 @@ private var draft: String {
 
 З тієї ж причини не використовується `#Preview`. `@Observable`, `@Bindable` і `@Environment` працюють як звичайно.
 
+Друга особливість CLT: система збірки Swift Build час від часу не передає компілятору плагін `TestingMacros`,
+і тести падають з оманливою помилкою «plugin for module 'TestingMacros' not found» у випадковому файлі.
+`Package.swift` явно підключає цей плагін (`-load-plugin-library`), якщо файл існує. З Xcode прапорець не додається.
+
 ## Дорожня карта
 
 - [x] **Етап 1 — MVP:** gcloud, акаунт, список ВМ, старт/стоп тунелю, `.rdp` і Windows App.
 - [x] **Етап 2:** налаштування підключення для кожної ВМ + Keychain.
-- [ ] **Етап 3:** бекенд FreeRDP з автологіном.
+- [x] **Етап 3:** бекенд FreeRDP з автологіном.
 - [ ] **Етап 4:** автоперепідключення тунелю, розширений журнал, полірування UI.
 
 Повна специфікація: [SPEC.md](SPEC.md).

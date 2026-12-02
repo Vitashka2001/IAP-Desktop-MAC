@@ -184,7 +184,9 @@ private struct ConnectionSettingsForm: View {
                 ForEach(ConnectionSettings.Backend.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             if editor.draft.backend == .freeRDP {
-                Text("Бекенд FreeRDP з'явиться на етапі 3; поки що використовується Windows App.")
+                FreeRDPStatusView()
+            } else if !WindowsAppLauncher.isInstalled {
+                Label("Windows App не встановлено — встановіть з App Store.", systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
@@ -279,6 +281,35 @@ private struct ConnectionSettingsForm: View {
         panel.message = "Оберіть папку, яка буде доступна на сервері"
         if panel.runModal() == .OK, let url = panel.url {
             editor.draft.drivePath = url.path
+        }
+    }
+}
+
+/// Стан FreeRDP: шлях до бінарника або підказка, як встановити.
+struct FreeRDPStatusView: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        if let url = state.freeRDPExecutable {
+            Label(url.path, systemImage: "checkmark.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+        } else {
+            HStack {
+                Label("FreeRDP не встановлено", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                Text(FreeRDPLocator.installHint)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                Spacer()
+                Button("Скопіювати команду") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(FreeRDPLocator.installHint, forType: .string)
+                }
+                .controlSize(.small)
+            }
+            .font(.caption)
         }
     }
 }

@@ -48,6 +48,7 @@ final class AppState {
 
     let log = EventLog()
     let tunnels: TunnelManager
+    let freeRDPSessions: FreeRDPSessions
     let connectionStore: ConnectionSettingsStore
     let keychain: KeychainStore
 
@@ -60,6 +61,7 @@ final class AppState {
 
     init(keychain: KeychainStore = .default) {
         tunnels = TunnelManager(log: log)
+        freeRDPSessions = FreeRDPSessions(log: log)
         self.keychain = keychain
         preferencesStore = try? JSONFileStore<AppPreferences>(fileName: "preferences.json")
 
@@ -291,19 +293,84 @@ final class AppState {
         }
 
         let settings = connectionSettings(for: instance)
-        if settings.backend == .freeRDP {
-            log.warning("[\(instance.name)] Бекенд FreeRDP з'явиться на етапі 3 — використовую Windows App")
+        switch settings.backend {
+        case .windowsApp:
+            await launchWindowsApp(instance: instance, port: tunnel.localPort, settings: settings)
+        case .freeRDP:
+            await launchFreeRDP(instance: instance, port: tunnel.localPort, settings: settings)
         }
+    }
+
+    private func launchWindowsApp(instance: ComputeInstance, port: UInt16, settings: ConnectionSettings) async {
         do {
             try await WindowsAppLauncher.launch(
                 host: "127.0.0.1",
-                port: tunnel.localPort,
+                port: port,
                 settings: settings,
                 connectionName: instance.name
             )
-            log.success("[\(instance.name)] Windows App запущено → 127.0.0.1:\(tunnel.localPort)")
+            log.success("[\(instance.name)] Windows App запущено → 127.0.0.1:\(port)")
         } catch {
             log.error("[\(instance.name)] Не вдалося запустити Windows App: \(error.localizedDescription)")
+        }
+    }
+
+    var freeRDPExecutable: URL? {
+        FreeRDPLocator.locate(customPath: preferences.freeRDPPath)
+    }
+
+    private func launchFreeRDP(instance: ComputeInstance, port: UInt16, settings: ConnectionSettings) async {
+        guard let executable = freeRDPExecutable else {
+            log.error("[\(instance.name)] FreeRDP не знайдено. Встановіть: \(FreeRDPLocator.installHint)")
+            return
+        }
+        if FreeRDPLocator.needsXQuartz(executable) {
+            log.warning("[\(instance.name)] \(executable.lastPathComponent) потребує XQuartz; рекомендовано sdl-freerdp")
+        }
+
+        var password: String?
+        if settings.automaticLogon, !settings.username.isEmpty {
+            let account = keychainAccount(for: instance, username: settings.username)
+            let keychain = self.keychain
+            do {
+                // Читання може показати діалог доступу до Keychain — не блокуємо головний потік.
+                password = try await Task.detached { try keychain.password(account: account) }.value
+            } catch {
+                log.error("[\(instance.name)] Не вдалося прочитати пароль з Keychain: \(error.localizedDescription)")
+                return
+            }
+            if password == nil {
+                log.warning("[\(instance.name)] Пароль для \(settings.qualifiedUsername) не збережено — FreeRDP запитає його сам")
+            }
+        }
+
+        do {
+            let arguments = try FreeRDPArguments.build(
+                host: "127.0.0.1",
+                port: port,
+                settings: settings,
+                password: password,
+                title: "\(instance.name) — IAP Connect"
+            )
+            try freeRDPSessions.launch(
+                executable: executable,
+                arguments: arguments,
+                instance: instance.key(project: selectedProjectID)
+            )
+            log.success("[\(instance.name)] FreeRDP запущено → 127.0.0.1:\(port)\(password == nil ? "" : " (автовхід)")")
+        } catch {
+            log.error("[\(instance.name)] Не вдалося запустити FreeRDP: \(error.localizedDescription)")
+        }
+    }
+
+    func setCustomFreeRDPPath(_ path: String?) {
+        let trimmed = path?.trimmingCharacters(in: .whitespacesAndNewlines)
+        preferences.freeRDPPath = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        savePreferences()
+        if let url = freeRDPExecutable {
+            log.info("FreeRDP: \(url.path)")
+        } else {
+            log.warning("FreeRDP не знайдено\(preferences.freeRDPPath.map { " за шляхом \($0)" } ?? "")")
         }
     }
 
@@ -398,6 +465,7 @@ final class AppState {
 
     func shutdown() {
         loginTask?.cancel()
+        freeRDPSessions.terminateAll()
         tunnels.terminateAll()
         TemporaryRDPFile.purgeAll()
     }

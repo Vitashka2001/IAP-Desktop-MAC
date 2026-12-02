@@ -95,6 +95,10 @@ struct TunnelPanel: View {
                     InfoRow(label: "Локальний порт", value: tunnel.map { "127.0.0.1:\($0.localPort)" } ?? "—")
                     InfoRow(label: "Порт сервера", value: String(tunnel?.remotePort ?? settings.serverPort))
                     InfoRow(label: "Перепідключень", value: String(tunnel?.reconnectCount ?? 0))
+                    let freeRDPCount = state.freeRDPSessions.count(for: instance.key(project: state.selectedProjectID))
+                    if freeRDPCount > 0 {
+                        InfoRow(label: "Сесій FreeRDP", value: String(freeRDPCount))
+                    }
                     if let connectedAt = tunnel?.connectedAt {
                         InfoRow(label: "Підключено о", value: connectedAt.formatted(date: .omitted, time: .standard))
                     }
@@ -125,10 +129,15 @@ struct TunnelPanel: View {
                     }
                 }
 
-                if !WindowsAppLauncher.isInstalled {
+                switch settings.backend {
+                case .windowsApp where !WindowsAppLauncher.isInstalled:
                     Label("Windows App не встановлено — встановіть з App Store.", systemImage: "info.circle")
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                case .freeRDP:
+                    FreeRDPStatusView()
+                default:
+                    EmptyView()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

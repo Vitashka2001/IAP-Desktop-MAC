@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Вікно «Налаштування» (⌘,): шлях до gcloud.
+/// Вікно «Налаштування» (⌘,): шляхи до gcloud і FreeRDP.
 struct AppSettingsView: View {
     @Environment(AppState.self) private var state
     // Атрибут @State у SDK macOS 27 — макрос, якого немає в Command Line Tools; див. README.
@@ -9,6 +9,12 @@ struct AppSettingsView: View {
     private var customPath: String {
         get { customPathState.wrappedValue }
         nonmutating set { customPathState.wrappedValue = newValue }
+    }
+
+    private let freeRDPPathState = State(initialValue: "")
+    private var freeRDPPath: String {
+        get { freeRDPPathState.wrappedValue }
+        nonmutating set { freeRDPPathState.wrappedValue = newValue }
     }
 
     var body: some View {
@@ -39,11 +45,37 @@ struct AppSettingsView: View {
                     .keyboardShortcut(.defaultAction)
                 }
             }
+
+            Section("FreeRDP") {
+                LabeledContent("Стан") {
+                    if let url = state.freeRDPExecutable {
+                        Label(url.path, systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .textSelection(.enabled)
+                    } else {
+                        Label("Не знайдено — \(FreeRDPLocator.installHint)", systemImage: "xmark.circle.fill")
+                            .foregroundStyle(.red)
+                    }
+                }
+                TextField("Шлях до FreeRDP", text: freeRDPPathState.projectedValue, prompt: Text("Автоматичний пошук (sdl-freerdp)"))
+                    .font(.system(.body, design: .monospaced))
+                HStack {
+                    Button("Скинути") {
+                        freeRDPPath = ""
+                        state.setCustomFreeRDPPath(nil)
+                    }
+                    Spacer()
+                    Button("Застосувати") { state.setCustomFreeRDPPath(freeRDPPath) }
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
-        .onAppear { customPath = state.preferences.gcloudPath ?? "" }
+        .onAppear {
+            customPath = state.preferences.gcloudPath ?? ""
+            freeRDPPath = state.preferences.freeRDPPath ?? ""
+        }
     }
 
     @ViewBuilder

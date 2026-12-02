@@ -31,8 +31,25 @@ if [[ -f Resources/AppIcon.icns ]]; then
 fi
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-echo "==> Ad-hoc підпис"
-codesign --force --deep --sign - --timestamp=none "$APP"
+# Стабільний локальний сертифікат (scripts/setup-signing.sh) — щоб доступ до Keychain
+# не скидався після кожної збірки. Якщо його немає, підписуємо ad-hoc.
+SIGNING_IDENTITY="IAP Connect Local Signing"
+SIGNING_KEYCHAIN="$HOME/Library/Keychains/iapconnect-signing.keychain-db"
+SIGNING_PASSWORD_SERVICE="io.github.vitashka2001.iapconnect.signing-keychain"
+
+if [[ -f "$SIGNING_KEYCHAIN" ]] \
+    && KEYCHAIN_PASSWORD="$(security find-generic-password -s "$SIGNING_PASSWORD_SERVICE" -w 2>/dev/null)"; then
+    echo "==> Підпис сертифікатом «${SIGNING_IDENTITY}»"
+    # Пароль передаємо через stdin, а не аргументом.
+    printf 'unlock-keychain -p %s "%s"\n' "$KEYCHAIN_PASSWORD" "$SIGNING_KEYCHAIN" | security -i >/dev/null
+    unset KEYCHAIN_PASSWORD
+    trap 'security lock-keychain "$SIGNING_KEYCHAIN" 2>/dev/null || true' EXIT
+    codesign --force --sign "$SIGNING_IDENTITY" --keychain "$SIGNING_KEYCHAIN" \
+        --identifier io.github.vitashka2001.iapconnect --timestamp=none "$APP"
+else
+    echo "==> Ad-hoc підпис (для стабільного доступу до Keychain запустіть scripts/setup-signing.sh)"
+    codesign --force --sign - --identifier io.github.vitashka2001.iapconnect --timestamp=none "$APP"
+fi
 codesign --verify --strict "$APP"
 
 echo "Готово: $APP (версія $VERSION, збірка $BUILD_NUMBER)"

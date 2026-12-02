@@ -5,10 +5,13 @@ struct AppPreferences: Codable, Equatable, Sendable {
     /// Шлях до gcloud, вказаний вручну. `nil` — автопошук.
     var gcloudPath: String?
     var lastProjectID: String?
+    /// Шлях до sdl-freerdp / xfreerdp, вказаний вручну. `nil` — автопошук.
+    var freeRDPPath: String?
 
-    init(gcloudPath: String? = nil, lastProjectID: String? = nil) {
+    init(gcloudPath: String? = nil, lastProjectID: String? = nil, freeRDPPath: String? = nil) {
         self.gcloudPath = gcloudPath
         self.lastProjectID = lastProjectID
+        self.freeRDPPath = freeRDPPath
     }
 }
 
