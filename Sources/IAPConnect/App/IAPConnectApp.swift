@@ -16,16 +16,16 @@ struct IAPConnectApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .sidebar) {
-                Button(state.isSidebarVisible ? "Сховати бічну панель" : "Показати бічну панель") {
+                Button(state.isSidebarVisible ? String(localized: "Сховати бічну панель") : String(localized: "Показати бічну панель")) {
                     state.toggleSidebar()
                 }
                 .keyboardShortcut("s", modifiers: [.control, .command])
             }
-            CommandMenu("ВМ") {
-                Button("Знайти ВМ") { state.focusSearch() }
+            CommandMenu(String(localized: "ВМ")) {
+                Button(String(localized: "Знайти ВМ")) { state.focusSearch() }
                     .keyboardShortcut("f", modifiers: .command)
 
-                Button("Оновити список") {
+                Button(String(localized: "Оновити список")) {
                     Task { await state.refreshInstances() }
                 }
                 .keyboardShortcut("r", modifiers: .command)
@@ -33,7 +33,7 @@ struct IAPConnectApp: App {
 
                 Divider()
 
-                Button("Відкрити RDP") {
+                Button(String(localized: "Відкрити RDP")) {
                     if let instance = state.selectedInstance {
                         Task { await state.openRDP(for: instance) }
                     }
@@ -41,7 +41,7 @@ struct IAPConnectApp: App {
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(state.selectedInstance == nil || !state.gcloudStatus.isReady || state.selectedInstanceHasOpenRDP)
 
-                Button("Відкрити тільки тунель") {
+                Button(String(localized: "Відкрити тільки тунель")) {
                     if let instance = state.selectedInstance {
                         state.openTunnel(for: instance)
                     }
@@ -49,7 +49,7 @@ struct IAPConnectApp: App {
                 .keyboardShortcut(.return, modifiers: [.command, .option])
                 .disabled(state.selectedInstance == nil || !state.gcloudStatus.isReady)
 
-                Button(state.selectedInstanceHasOpenRDP ? "Закрити RDP" : "Закрити тунель") {
+                Button(state.selectedInstanceHasOpenRDP ? String(localized: "Закрити RDP") : String(localized: "Закрити тунель")) {
                     if let instance = state.selectedInstance {
                         state.closeConnection(for: instance)
                     }
@@ -68,6 +68,8 @@ struct IAPConnectApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var signalSources: [DispatchSourceSignal] = []
+    /// Встановлюється кнопкою «Перезапустити» після зміни мови.
+    @MainActor static var relaunchAfterQuit = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installSignalHandlers()
@@ -152,17 +154,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !active.isEmpty && !isSystemShutdown {
             let alert = NSAlert()
             alert.messageText = active.count == 1
-                ? "Закрити активний тунель і вийти?"
-                : "Закрити \(active.count) активні тунелі й вийти?"
-            alert.informativeText = "RDP-сесії через ці тунелі буде розірвано:\n"
+                ? String(localized: "Закрити активний тунель і вийти?")
+                : String(localized: "Закрити \(active.count) активні тунелі й вийти?")
+            alert.informativeText = String(localized: "RDP-сесії через ці тунелі буде розірвано:\n")
                 + active.map { "• \($0.key.name) (127.0.0.1:\($0.localPort))" }.joined(separator: "\n")
-            alert.addButton(withTitle: "Вийти")
-            alert.addButton(withTitle: "Скасувати")
+            alert.addButton(withTitle: String(localized: "Вийти"))
+            alert.addButton(withTitle: String(localized: "Скасувати"))
             alert.alertStyle = .warning
-            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+            guard alert.runModal() == .alertFirstButtonReturn else {
+                Self.relaunchAfterQuit = false
+                return .terminateCancel
+            }
         }
         AppState.shared.shutdown()
         return .terminateNow
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if Self.relaunchAfterQuit { AppLanguage.spawnRelauncher() }
     }
 
     /// Вихід із системи / перезавантаження / вимкнення — без діалогу, щоб не блокувати macOS.

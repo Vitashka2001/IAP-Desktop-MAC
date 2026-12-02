@@ -8,9 +8,9 @@ enum RDPLaunchError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .windowsAppNotInstalled:
-            return "Windows App не встановлено. Встановіть її з App Store (Microsoft Windows App)."
+            return String(localized: "Windows App не встановлено. Встановіть її з App Store (Microsoft Windows App).")
         case .cannotWriteFile(let message):
-            return "Не вдалося створити .rdp-файл: \(message)"
+            return String(localized: "Не вдалося створити .rdp-файл: \(message)")
         }
     }
 }

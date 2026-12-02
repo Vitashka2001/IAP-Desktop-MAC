@@ -77,19 +77,19 @@ struct ConnectionSettings: Codable, Equatable, Sendable {
     var validationErrors: [String] {
         var errors: [String] = []
         if !Self.timeoutRange.contains(connectionTimeout) {
-            errors.append("таймаут має бути \(Self.timeoutRange.lowerBound)–\(Self.timeoutRange.upperBound) с")
+            errors.append(String(localized: "таймаут має бути \(Self.timeoutRange.lowerBound)–\(Self.timeoutRange.upperBound) с"))
         }
         if !Self.portRange.contains(serverPort) {
-            errors.append("порт сервера має бути 1–65535")
+            errors.append(String(localized: "порт сервера має бути 1–65535"))
         }
         if displayMode == .fixed, !Self.widthRange.contains(desktopWidth) || !Self.heightRange.contains(desktopHeight) {
-            errors.append("роздільність має бути від 640×480 до 7680×4320")
+            errors.append(String(localized: "роздільність має бути від 640×480 до 7680×4320"))
         }
         if redirectDrive, drivePath.trimmingCharacters(in: .whitespaces).isEmpty {
-            errors.append("оберіть папку для передачі")
+            errors.append(String(localized: "оберіть папку для передачі"))
         }
         if username.contains(where: \.isNewline) || domain.contains(where: \.isNewline) {
-            errors.append("ім'я користувача і домен не можуть містити переносів рядка")
+            errors.append(String(localized: "ім'я користувача і домен не можуть містити переносів рядка"))
         }
         return errors
     }

@@ -42,7 +42,7 @@ struct CredentialsSheet: View {
 
             VStack(spacing: 10) {
                 CredentialField(icon: "person.fill", isFocused: focus == .username) {
-                    TextField("Користувач", text: usernameState.projectedValue, prompt: Text("Користувач, напр. Administrator"))
+                    TextField(String(localized: "Користувач"), text: usernameState.projectedValue, prompt: Text(String(localized: "Користувач, напр. Administrator")))
                         .textContentType(.username)
                         .focused($focus, equals: .username)
                         .onSubmit { focus = .password }
@@ -52,9 +52,9 @@ struct CredentialsSheet: View {
                     HStack(spacing: 6) {
                         Group {
                             if showPassword {
-                                TextField("Пароль", text: passwordState.projectedValue, prompt: Text("Пароль"))
+                                TextField(String(localized: "Пароль"), text: passwordState.projectedValue, prompt: Text(String(localized: "Пароль")))
                             } else {
-                                SecureField("Пароль", text: passwordState.projectedValue, prompt: Text("Пароль"))
+                                SecureField(String(localized: "Пароль"), text: passwordState.projectedValue, prompt: Text(String(localized: "Пароль")))
                             }
                         }
                         .textContentType(.password)
@@ -71,23 +71,23 @@ struct CredentialsSheet: View {
                         }
                         .buttonStyle(.plain)
                         .hoverHighlight()
-                        .help(showPassword ? "Сховати пароль" : "Показати пароль")
+                        .help(showPassword ? String(localized: "Сховати пароль") : String(localized: "Показати пароль"))
                     }
                 }
 
                 CredentialField(icon: "building.2.fill", isFocused: focus == .domain) {
-                    TextField("Домен", text: domainState.projectedValue, prompt: Text("Домен (необов'язково)"))
+                    TextField(String(localized: "Домен"), text: domainState.projectedValue, prompt: Text(String(localized: "Домен (необов'язково)")))
                         .focused($focus, equals: .domain)
                         .onSubmit(connect)
                 }
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Toggle("Запам'ятати пароль у Keychain", isOn: rememberState.projectedValue)
+                Toggle(String(localized: "Запам'ятати пароль у Keychain"), isOn: rememberState.projectedValue)
                     .toggleStyle(.checkbox)
                 Text(rememberState.wrappedValue
-                    ? "Наступного разу вхід буде автоматичним."
-                    : "Пароль буде використано тільки для цього підключення.")
+                    ? String(localized: "Наступного разу вхід буде автоматичним.")
+                    : String(localized: "Пароль буде використано тільки для цього підключення."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.leading, 20)
@@ -95,13 +95,13 @@ struct CredentialsSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 10) {
-                Label("Пароль не потрапляє в журнал і список процесів", systemImage: "lock.shield")
+                Label(String(localized: "Пароль не потрапляє в журнал і список процесів"), systemImage: "lock.shield")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .labelStyle(.titleAndIcon)
                     .lineLimit(2)
                 Spacer(minLength: 8)
-                Button("Скасувати", role: .cancel) {
+                Button(String(localized: "Скасувати"), role: .cancel) {
                     state.completeCredentials(nil)
                 }
                 .keyboardShortcut(.cancelAction)
@@ -109,7 +109,7 @@ struct CredentialsSheet: View {
                 .hoverLift()
 
                 Button(action: connect) {
-                    Label("Підключитися", systemImage: "arrow.right.circle.fill")
+                    Label(String(localized: "Підключитися"), systemImage: "arrow.right.circle.fill")
                         .labelStyle(.titleAndIcon)
                 }
                 .keyboardShortcut(.defaultAction)
@@ -158,10 +158,10 @@ struct CredentialsSheet: View {
             .frame(width: 64, height: 64)
 
             VStack(spacing: 4) {
-                Text("Вхід на \(request.key.name)")
+                Text(String(localized: "Вхід на \(request.key.name)"))
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
-                Text("Windows · \(request.key.project) · через IAP \(request.address)")
+                Text(String(localized: "Windows · \(request.key.project) · через IAP \(request.address)"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

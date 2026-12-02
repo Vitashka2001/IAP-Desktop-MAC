@@ -119,14 +119,14 @@ private struct ConnectionSettingsForm: View {
                 .padding(.vertical, 10)
         }
         .confirmationDialog(
-            "Скинути налаштування \(instance.name) до типових?",
+            String(localized: "Скинути налаштування \(instance.name) до типових?"),
             isPresented: confirmResetState.projectedValue
         ) {
-            Button("Скинути й видалити пароль", role: .destructive) {
+            Button(String(localized: "Скинути й видалити пароль"), role: .destructive) {
                 editor.resetToDefaults(using: state, instance: instance)
             }
         } message: {
-            Text("Буде також видалено пароль поточного користувача з Keychain.")
+            Text(String(localized: "Буде також видалено пароль поточного користувача з Keychain."))
         }
     }
 
@@ -134,28 +134,28 @@ private struct ConnectionSettingsForm: View {
 
     private var credentialsSection: some View {
         Section {
-            TextField("Користувач", text: $editor.draft.username, prompt: Text("Administrator"))
+            TextField(String(localized: "Користувач"), text: $editor.draft.username, prompt: Text("Administrator"))
                 .onChange(of: editor.draft.username) { _, _ in
                     editor.refreshPasswordStatus(using: state, instance: instance)
                 }
             SecureField(
-                "Пароль",
+                String(localized: "Пароль"),
                 text: $editor.newPassword,
-                prompt: Text(editor.hasStoredPassword ? "•••••••• (збережено в Keychain)" : "не збережено")
+                prompt: Text(editor.hasStoredPassword ? String(localized: "•••••••• (збережено в Keychain)") : String(localized: "не збережено"))
             )
-            TextField("Домен", text: $editor.draft.domain, prompt: Text("необов'язково"))
-            Toggle("Автоматичний вхід", isOn: $editor.draft.automaticLogon)
+            TextField(String(localized: "Домен"), text: $editor.draft.domain, prompt: Text(String(localized: "необов'язково")))
+            Toggle(String(localized: "Автоматичний вхід"), isOn: $editor.draft.automaticLogon)
 
             HStack {
                 Label(
-                    editor.hasStoredPassword ? "Пароль зберігається в Keychain" : "Пароль не збережено",
+                    editor.hasStoredPassword ? String(localized: "Пароль зберігається в Keychain") : String(localized: "Пароль не збережено"),
                     systemImage: editor.hasStoredPassword ? "key.fill" : "key"
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 Spacer()
                 if editor.hasStoredPassword {
-                    Button("Видалити пароль", role: .destructive) {
+                    Button(String(localized: "Видалити пароль"), role: .destructive) {
                         editor.deletePassword(using: state, instance: instance)
                     }
                     .controlSize(.small)
@@ -163,7 +163,7 @@ private struct ConnectionSettingsForm: View {
                 }
             }
         } header: {
-            Text("Облікові дані Windows")
+            Text(String(localized: "Облікові дані Windows"))
         } footer: {
             Text(credentialsFooter)
                 .font(.caption)
@@ -174,73 +174,73 @@ private struct ConnectionSettingsForm: View {
     private var credentialsFooter: String {
         switch editor.draft.backend {
         case .windowsApp:
-            return "Windows App: підставляється тільки ім'я користувача, пароль вводиться у вікні Windows App (macOS не дозволяє передати його через .rdp)."
+            return String(localized: "Windows App: підставляється тільки ім'я користувача, пароль вводиться у вікні Windows App (macOS не дозволяє передати його через .rdp).")
         case .freeRDP:
-            return "FreeRDP: пароль береться з Keychain для автоматичного входу. Якщо його не збережено, IAP Connect запитає логін і пароль перед підключенням."
+            return String(localized: "FreeRDP: пароль береться з Keychain для автоматичного входу. Якщо його не збережено, IAP Connect запитає логін і пароль перед підключенням.")
         }
     }
 
     private var connectionSection: some View {
-        Section("Підключення") {
-            Picker("RDP-клієнт", selection: $editor.draft.backend) {
+        Section(String(localized: "Підключення")) {
+            Picker(String(localized: "RDP-клієнт"), selection: $editor.draft.backend) {
                 ForEach(ConnectionSettings.Backend.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             if editor.draft.backend == .freeRDP {
                 FreeRDPStatusView()
             } else if !WindowsAppLauncher.isInstalled {
-                Label("Windows App не встановлено — встановіть з App Store.", systemImage: "exclamationmark.triangle")
+                Label(String(localized: "Windows App не встановлено — встановіть з App Store."), systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
-            numberField("Порт сервера", value: $editor.draft.serverPort, range: ConnectionSettings.portRange)
-            numberField("Таймаут підключення, с", value: $editor.draft.connectionTimeout, range: ConnectionSettings.timeoutRange)
-            Toggle("Автоперепідключення тунелю", isOn: $editor.draft.autoReconnectTunnel)
+            numberField(String(localized: "Порт сервера"), value: $editor.draft.serverPort, range: ConnectionSettings.portRange)
+            numberField(String(localized: "Таймаут підключення, с"), value: $editor.draft.connectionTimeout, range: ConnectionSettings.timeoutRange)
+            Toggle(String(localized: "Автоперепідключення тунелю"), isOn: $editor.draft.autoReconnectTunnel)
             Toggle("Network Level Authentication (NLA)", isOn: $editor.draft.networkLevelAuthentication)
         }
     }
 
     private var displaySection: some View {
-        Section("Екран") {
-            Picker("Роздільність", selection: $editor.draft.displayMode) {
+        Section(String(localized: "Екран")) {
+            Picker(String(localized: "Роздільність"), selection: $editor.draft.displayMode) {
                 ForEach(ConnectionSettings.DisplayMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             if editor.draft.displayMode == .fixed {
                 HStack {
-                    numberField("Ширина", value: $editor.draft.desktopWidth, range: ConnectionSettings.widthRange)
+                    numberField(String(localized: "Ширина"), value: $editor.draft.desktopWidth, range: ConnectionSettings.widthRange)
                     Text("×")
-                    numberField("Висота", value: $editor.draft.desktopHeight, range: ConnectionSettings.heightRange)
+                    numberField(String(localized: "Висота"), value: $editor.draft.desktopHeight, range: ConnectionSettings.heightRange)
                 }
             }
-            Picker("Глибина кольору", selection: $editor.draft.colorDepth) {
+            Picker(String(localized: "Глибина кольору"), selection: $editor.draft.colorDepth) {
                 ForEach(ConnectionSettings.ColorDepth.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            Picker("Панель підключення", selection: $editor.draft.connectionBar) {
+            Picker(String(localized: "Панель підключення"), selection: $editor.draft.connectionBar) {
                 ForEach(ConnectionSettings.ConnectionBar.allCases, id: \.self) { Text($0.title).tag($0) }
             }
         }
     }
 
     private var resourcesSection: some View {
-        Section("Локальні ресурси") {
-            Picker("Звук", selection: $editor.draft.audioPlayback) {
+        Section(String(localized: "Локальні ресурси")) {
+            Picker(String(localized: "Звук"), selection: $editor.draft.audioPlayback) {
                 ForEach(ConnectionSettings.AudioPlayback.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            Toggle("Передавати мікрофон", isOn: $editor.draft.redirectMicrophone)
-            Toggle("Спільний буфер обміну", isOn: $editor.draft.redirectClipboard)
-            Toggle("Передавати папку", isOn: $editor.draft.redirectDrive)
+            Toggle(String(localized: "Передавати мікрофон"), isOn: $editor.draft.redirectMicrophone)
+            Toggle(String(localized: "Спільний буфер обміну"), isOn: $editor.draft.redirectClipboard)
+            Toggle(String(localized: "Передавати папку"), isOn: $editor.draft.redirectDrive)
             if editor.draft.redirectDrive {
                 HStack {
-                    Text(editor.draft.drivePath.isEmpty ? "Папку не обрано" : editor.draft.drivePath)
+                    Text(editor.draft.drivePath.isEmpty ? String(localized: "Папку не обрано") : editor.draft.drivePath)
                         .foregroundStyle(editor.draft.drivePath.isEmpty ? .secondary : .primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
-                    Button("Обрати…", action: chooseFolder)
+                    Button(String(localized: "Обрати…"), action: chooseFolder)
                         .hoverLift()
                 }
             }
-            Toggle("Принтери", isOn: $editor.draft.redirectPrinters)
-            Picker("Поєднання клавіш Windows", selection: $editor.draft.windowsShortcuts) {
+            Toggle(String(localized: "Принтери"), isOn: $editor.draft.redirectPrinters)
+            Picker(String(localized: "Поєднання клавіш Windows"), selection: $editor.draft.windowsShortcuts) {
                 ForEach(ConnectionSettings.WindowsShortcuts.allCases, id: \.self) { Text($0.title).tag($0) }
             }
         }
@@ -250,7 +250,7 @@ private struct ConnectionSettingsForm: View {
 
     private var footer: some View {
         HStack {
-            Button("Скинути до типових…") { confirmReset = true }
+            Button(String(localized: "Скинути до типових…")) { confirmReset = true }
                 .hoverLift()
             Spacer()
             let errors = editor.draft.validationErrors
@@ -260,10 +260,10 @@ private struct ConnectionSettingsForm: View {
                     .foregroundStyle(.orange)
                     .lineLimit(1)
             }
-            Button("Скасувати") { editor.revert(using: state, instance: instance) }
+            Button(String(localized: "Скасувати")) { editor.revert(using: state, instance: instance) }
                 .hoverLift()
                 .disabled(!editor.isDirty)
-            Button("Зберегти") { editor.save(using: state, instance: instance) }
+            Button(String(localized: "Зберегти")) { editor.save(using: state, instance: instance) }
                 .keyboardShortcut("s", modifiers: .command)
                 .buttonStyle(.borderedProminent)
                 .hoverLift()
@@ -284,7 +284,7 @@ private struct ConnectionSettingsForm: View {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = "Оберіть папку, яка буде доступна на сервері"
+        panel.message = String(localized: "Оберіть папку, яка буде доступна на сервері")
         if panel.runModal() == .OK, let url = panel.url {
             editor.draft.drivePath = url.path
         }
@@ -303,13 +303,13 @@ struct FreeRDPStatusView: View {
                 .textSelection(.enabled)
         } else {
             HStack {
-                Label("FreeRDP не встановлено", systemImage: "exclamationmark.triangle")
+                Label(String(localized: "FreeRDP не встановлено"), systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
                 Text(FreeRDPLocator.installHint)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
                 Spacer()
-                Button("Скопіювати команду") {
+                Button(String(localized: "Скопіювати команду")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(FreeRDPLocator.installHint, forType: .string)
                 }
@@ -327,7 +327,7 @@ extension ConnectionSettings.Backend {
     var title: String {
         switch self {
         case .windowsApp: return "Windows App (Microsoft)"
-        case .freeRDP: return "FreeRDP (автовхід)"
+        case .freeRDP: return String(localized: "FreeRDP (автовхід)")
         }
     }
 }
@@ -335,22 +335,22 @@ extension ConnectionSettings.Backend {
 extension ConnectionSettings.DisplayMode {
     var title: String {
         switch self {
-        case .fullScreen: return "На весь екран"
-        case .fitWindow: return "Підлаштовувати під вікно"
-        case .fixed: return "Фіксована"
+        case .fullScreen: return String(localized: "На весь екран")
+        case .fitWindow: return String(localized: "Підлаштовувати під вікно")
+        case .fixed: return String(localized: "Фіксована")
         }
     }
 }
 
 extension ConnectionSettings.ColorDepth {
-    var title: String { "\(rawValue) біт" }
+    var title: String { String(localized: "\(rawValue) біт") }
 }
 
 extension ConnectionSettings.ConnectionBar {
     var title: String {
         switch self {
-        case .show: return "Показувати"
-        case .autoHide: return "Автоматично ховати"
+        case .show: return String(localized: "Показувати")
+        case .autoHide: return String(localized: "Автоматично ховати")
         }
     }
 }
@@ -358,9 +358,9 @@ extension ConnectionSettings.ConnectionBar {
 extension ConnectionSettings.AudioPlayback {
     var title: String {
         switch self {
-        case .local: return "На цьому комп'ютері"
-        case .remote: return "На сервері"
-        case .off: return "Вимкнено"
+        case .local: return String(localized: "На цьому комп'ютері")
+        case .remote: return String(localized: "На сервері")
+        case .off: return String(localized: "Вимкнено")
         }
     }
 }
@@ -368,9 +368,9 @@ extension ConnectionSettings.AudioPlayback {
 extension ConnectionSettings.WindowsShortcuts {
     var title: String {
         switch self {
-        case .fullScreenOnly: return "Тільки на весь екран"
-        case .always: return "Завжди"
-        case .never: return "Ніколи"
+        case .fullScreenOnly: return String(localized: "Тільки на весь екран")
+        case .always: return String(localized: "Завжди")
+        case .never: return String(localized: "Ніколи")
         }
     }
 }

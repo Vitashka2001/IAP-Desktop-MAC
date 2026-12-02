@@ -35,16 +35,16 @@ struct ContentView: View {
                 Button {
                     state.toggleSidebar()
                 } label: {
-                    Label("Бічна панель", systemImage: "sidebar.left")
+                    Label(String(localized: "Бічна панель"), systemImage: "sidebar.left")
                 }
-                .help(state.isSidebarVisible ? "Сховати бічну панель (⌃⌘S)" : "Показати бічну панель (⌃⌘S)")
+                .help(state.isSidebarVisible ? String(localized: "Сховати бічну панель (⌃⌘S)") : String(localized: "Показати бічну панель (⌃⌘S)"))
 
                 Button {
                     Task { await state.refreshInstances() }
                 } label: {
-                    Label("Оновити", systemImage: "arrow.clockwise")
+                    Label(String(localized: "Оновити"), systemImage: "arrow.clockwise")
                 }
-                .help("Оновити список ВМ (⌘R)")
+                .help(String(localized: "Оновити список ВМ (⌘R)"))
                 .disabled(!state.gcloudStatus.isReady || state.selectedProjectID.isEmpty || state.isLoadingInstances)
             }
         }
@@ -78,7 +78,7 @@ struct ContentView: View {
     private var detailContent: some View {
         switch state.gcloudStatus {
         case .unknown, .searching:
-            ProgressView("Шукаю gcloud…")
+            ProgressView(String(localized: "Шукаю gcloud…"))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .notFound, .invalidCustomPath, .broken:
             GCloudProblemView()
@@ -87,11 +87,11 @@ struct ContentView: View {
                 InstanceDetailView(instance: instance)
             } else {
                 ContentUnavailableView(
-                    "Оберіть ВМ",
+                    String(localized: "Оберіть ВМ"),
                     systemImage: "desktopcomputer",
                     description: Text(state.selectedProjectID.isEmpty
-                        ? "Вкажіть проєкт ліворуч."
-                        : "Оберіть віртуальну машину зі списку ліворуч.")
+                        ? String(localized: "Вкажіть проєкт ліворуч.")
+                        : String(localized: "Оберіть віртуальну машину зі списку ліворуч."))
                 )
             }
         }
@@ -114,7 +114,7 @@ struct GCloudProblemView: View {
 
             if case .notFound = state.gcloudStatus {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Перевірені шляхи:").font(.headline)
+                    Text(String(localized: "Перевірені шляхи:")).font(.headline)
                     ForEach(GCloudLocator.candidatePaths(), id: \.self) { path in
                         Text(path).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     }
@@ -123,10 +123,10 @@ struct GCloudProblemView: View {
 
             HStack {
                 SettingsLink {
-                    Text("Вказати шлях до gcloud…")
+                    Text(String(localized: "Вказати шлях до gcloud…"))
                 }
                 .hoverLift()
-                Button("Шукати знову") {
+                Button(String(localized: "Шукати знову")) {
                     Task { await state.reloadGCloud() }
                 }
                 .hoverLift()
@@ -139,17 +139,17 @@ struct GCloudProblemView: View {
 
     private var title: String {
         switch state.gcloudStatus {
-        case .broken: return "gcloud не запускається"
-        default: return "gcloud не знайдено"
+        case .broken: return String(localized: "gcloud не запускається")
+        default: return String(localized: "gcloud не знайдено")
         }
     }
 
     private var message: String {
         switch state.gcloudStatus {
         case .notFound:
-            return "Встановіть Google Cloud CLI (https://cloud.google.com/sdk/docs/install) або вкажіть шлях до gcloud вручну в Налаштуваннях."
+            return String(localized: "Встановіть Google Cloud CLI (https://cloud.google.com/sdk/docs/install) або вкажіть шлях до gcloud вручну в Налаштуваннях.")
         case .invalidCustomPath(let path):
-            return "За вказаним у Налаштуваннях шляхом немає виконуваного gcloud:\n\(path)"
+            return String(localized: "За вказаним у Налаштуваннях шляхом немає виконуваного gcloud:\n\(path)")
         case .broken(let path, let message):
             return "\(path)\n\n\(message)"
         default:
@@ -223,7 +223,7 @@ private struct SplitHandle: View {
             .onHover { inside in
                 if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
             }
-            .help("Перетягніть, щоб змінити висоту журналу; подвійний клік — типова висота")
+            .help(String(localized: "Перетягніть, щоб змінити висоту журналу; подвійний клік — типова висота"))
     }
 }
 

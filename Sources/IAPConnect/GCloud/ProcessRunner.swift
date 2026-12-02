@@ -17,9 +17,9 @@ enum ProcessError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .launchFailed(let message):
-            return "Не вдалося запустити процес: \(message)"
+            return String(localized: "Не вдалося запустити процес: \(message)")
         case .timedOut(let seconds):
-            return "Перевищено час очікування (\(seconds) с)"
+            return String(localized: "Перевищено час очікування (\(seconds) с)")
         case .failed(_, let message):
             return message
         }

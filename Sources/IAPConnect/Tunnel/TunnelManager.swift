@@ -59,7 +59,7 @@ final class TunnelManager {
     func terminateAll() {
         let running = tunnels.values.filter { $0.processIdentifier != nil }
         guard !running.isEmpty else { return }
-        log.info("Закриваю тунелі: \(running.count)")
+        log.info(String(localized: "Закриваю тунелі: \(running.count)"))
         for tunnel in running {
             tunnel.terminateSynchronously()
         }

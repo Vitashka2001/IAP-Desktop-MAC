@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Вікно «Налаштування» (⌘,): шляхи до gcloud і FreeRDP.
+/// Вікно «Налаштування» (⌘,): мова, шляхи до gcloud і FreeRDP.
 struct AppSettingsView: View {
     @Environment(AppState.self) private var state
     // Атрибут @State у SDK macOS 27 — макрос, якого немає в Command Line Tools; див. README.
@@ -17,31 +17,54 @@ struct AppSettingsView: View {
         nonmutating set { freeRDPPathState.wrappedValue = newValue }
     }
 
+    private let languageState = State(initialValue: AppLanguage.current)
+
     var body: some View {
         Form {
+            Section(String(localized: "Мова")) {
+                Picker(String(localized: "Мова інтерфейсу"), selection: Binding(
+                    get: { languageState.wrappedValue },
+                    set: { languageState.wrappedValue = $0; AppLanguage.select($0) }
+                )) {
+                    ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
+                }
+                if languageNeedsRelaunch {
+                    HStack {
+                        Text(String(localized: "Нова мова застосується після перезапуску програми."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if AppLanguage.canRelaunch {
+                            Button(String(localized: "Перезапустити")) { AppLanguage.relaunch() }
+                                .hoverLift()
+                        }
+                    }
+                }
+            }
+
             Section("Google Cloud CLI") {
-                LabeledContent("Стан") {
+                LabeledContent(String(localized: "Стан")) {
                     statusView
                 }
 
-                TextField("Шлях до gcloud", text: customPathState.projectedValue, prompt: Text("Автоматичний пошук"))
+                TextField(String(localized: "Шлях до gcloud"), text: customPathState.projectedValue, prompt: Text(String(localized: "Автоматичний пошук")))
                     .font(.system(.body, design: .monospaced))
 
-                Text("Можна вказати сам бінарник gcloud або каталог google-cloud-sdk. Порожнє поле — автоматичний пошук у /opt/homebrew/bin, /usr/local/bin, ~/google-cloud-sdk/bin.")
+                Text(String(localized: "Можна вказати сам бінарник gcloud або каталог google-cloud-sdk. Порожнє поле — автоматичний пошук у /opt/homebrew/bin, /usr/local/bin, ~/google-cloud-sdk/bin."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 HStack {
-                    Button("Обрати…", action: choosePath)
+                    Button(String(localized: "Обрати…"), action: choosePath)
                         .hoverLift()
-                    Button("Скинути") {
+                    Button(String(localized: "Скинути")) {
                         customPath = ""
                         Task { await state.setCustomGCloudPath(nil) }
                     }
                     .hoverLift()
                     Spacer()
-                    Button("Застосувати й перевірити") {
+                    Button(String(localized: "Застосувати й перевірити")) {
                         Task { await state.setCustomGCloudPath(customPath) }
                     }
                     .keyboardShortcut(.defaultAction)
@@ -50,26 +73,26 @@ struct AppSettingsView: View {
             }
 
             Section("FreeRDP") {
-                LabeledContent("Стан") {
+                LabeledContent(String(localized: "Стан")) {
                     if let url = state.freeRDPExecutable {
                         Label(url.path, systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                             .textSelection(.enabled)
                     } else {
-                        Label("Не знайдено — \(FreeRDPLocator.installHint)", systemImage: "xmark.circle.fill")
+                        Label(String(localized: "Не знайдено — \(FreeRDPLocator.installHint)"), systemImage: "xmark.circle.fill")
                             .foregroundStyle(.red)
                     }
                 }
-                TextField("Шлях до FreeRDP", text: freeRDPPathState.projectedValue, prompt: Text("Автоматичний пошук (sdl-freerdp)"))
+                TextField(String(localized: "Шлях до FreeRDP"), text: freeRDPPathState.projectedValue, prompt: Text(String(localized: "Автоматичний пошук (sdl-freerdp)")))
                     .font(.system(.body, design: .monospaced))
                 HStack {
-                    Button("Скинути") {
+                    Button(String(localized: "Скинути")) {
                         freeRDPPath = ""
                         state.setCustomFreeRDPPath(nil)
                     }
                     .hoverLift()
                     Spacer()
-                    Button("Застосувати") { state.setCustomFreeRDPPath(freeRDPPath) }
+                    Button(String(localized: "Застосувати")) { state.setCustomFreeRDPPath(freeRDPPath) }
                         .hoverLift()
                 }
             }
@@ -83,6 +106,11 @@ struct AppSettingsView: View {
         }
     }
 
+    /// Обрана мова відрізняється від тієї, якою показано інтерфейс зараз.
+    private var languageNeedsRelaunch: Bool {
+        languageState.wrappedValue.effective != AppLanguage.active
+    }
+
     @ViewBuilder
     private var statusView: some View {
         switch state.gcloudStatus {
@@ -94,9 +122,9 @@ struct AppSettingsView: View {
                 Text(path).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             }
         case .notFound:
-            Label("Не знайдено", systemImage: "xmark.circle.fill").foregroundStyle(.red)
+            Label(String(localized: "Не знайдено"), systemImage: "xmark.circle.fill").foregroundStyle(.red)
         case .invalidCustomPath:
-            Label("Невірний шлях", systemImage: "xmark.circle.fill").foregroundStyle(.red)
+            Label(String(localized: "Невірний шлях"), systemImage: "xmark.circle.fill").foregroundStyle(.red)
         case .broken(_, let message):
             Label(message, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
@@ -111,7 +139,7 @@ struct AppSettingsView: View {
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
         panel.treatsFilePackagesAsDirectories = true
-        panel.message = "Оберіть файл gcloud або каталог google-cloud-sdk"
+        panel.message = String(localized: "Оберіть файл gcloud або каталог google-cloud-sdk")
         panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
         if panel.runModal() == .OK, let url = panel.url {
             customPath = url.path

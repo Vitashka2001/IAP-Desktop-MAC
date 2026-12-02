@@ -114,7 +114,7 @@ final class AppState {
         do {
             preferences = try preferencesStore?.load() ?? AppPreferences()
         } catch {
-            log.warning("Не вдалося прочитати preferences.json: \(error.localizedDescription)")
+            log.warning(String(localized: "Не вдалося прочитати preferences.json: \(error.localizedDescription)"))
         }
     }
 
@@ -124,7 +124,7 @@ final class AppState {
         guard !didBootstrap else { return }
         didBootstrap = true
         observeWindowsApp()
-        log.info("IAP Connect \(Self.appVersion) запущено")
+        log.info(String(localized: "IAP Connect \(Self.appVersion) запущено"))
         await cleanUpOrphanTunnels()
         await reloadGCloud()
     }
@@ -137,11 +137,11 @@ final class AppState {
         switch GCloudLocator.locate(customPath: preferences.gcloudPath) {
         case .notFound:
             gcloudStatus = .notFound
-            log.error("gcloud не знайдено. Вкажіть шлях у Налаштуваннях (⌘,).")
+            log.error(String(localized: "gcloud не знайдено. Вкажіть шлях у Налаштуваннях (⌘,)."))
             return
         case .invalidCustomPath(let path):
             gcloudStatus = .invalidCustomPath(path)
-            log.error("За вказаним шляхом немає gcloud: \(path)")
+            log.error(String(localized: "За вказаним шляхом немає gcloud: \(path)"))
             return
         case .found(let url):
             let candidate = GCloudClient(executable: url)
@@ -152,7 +152,7 @@ final class AppState {
                 log.info("gcloud \(version): \(url.path)")
             } catch {
                 gcloudStatus = .broken(path: url.path, message: error.localizedDescription)
-                log.error("gcloud не працює (\(url.path)): \(error.localizedDescription)")
+                log.error(String(localized: "gcloud не працює (\(url.path)): \(error.localizedDescription)"))
                 return
             }
         }
@@ -186,7 +186,7 @@ final class AppState {
         let description = orphans
             .map { "\($0.instance ?? "?"):\($0.port.map(String.init) ?? "?") (PID \($0.pid))" }
             .joined(separator: ", ")
-        log.warning("Знайдено тунелі після аварійного завершення — закриваю: \(description)")
+        log.warning(String(localized: "Знайдено тунелі після аварійного завершення — закриваю: \(description)"))
         OrphanTunnels.terminate(orphans)
     }
 
@@ -204,9 +204,9 @@ final class AppState {
         do {
             accounts = try await client.accounts()
             if let active = activeAccount {
-                log.info("Активний акаунт: \(active)")
+                log.info(String(localized: "Активний акаунт: \(active)"))
             } else {
-                log.warning("Немає активного акаунта gcloud — натисніть «Увійти»")
+                log.warning(String(localized: "Немає активного акаунта gcloud — натисніть «Увійти»"))
             }
         } catch {
             accounts = []
@@ -217,7 +217,7 @@ final class AppState {
     func login() {
         guard let client, !isLoggingIn else { return }
         isLoggingIn = true
-        log.info("Запускаю gcloud auth login — завершіть вхід у браузері")
+        log.info(String(localized: "Запускаю gcloud auth login — завершіть вхід у браузері"))
         loginTask = Task {
             defer {
                 isLoggingIn = false
@@ -226,12 +226,12 @@ final class AppState {
             do {
                 try await client.login()
                 needsReauth = false
-                log.success("Вхід виконано")
+                log.success(String(localized: "Вхід виконано"))
                 await refreshAccounts()
                 await loadProjects()
                 await refreshInstances()
             } catch is CancellationError {
-                log.warning("Вхід скасовано")
+                log.warning(String(localized: "Вхід скасовано"))
             } catch {
                 log.error("gcloud auth login: \(error.localizedDescription)")
             }
@@ -253,12 +253,12 @@ final class AppState {
         guard let client else { return }
         do {
             try await client.setActiveAccount(account)
-            log.info("Перемкнуто на акаунт \(account)")
+            log.info(String(localized: "Перемкнуто на акаунт \(account)"))
             await refreshAccounts()
             await loadProjects()
             await refreshInstances()
         } catch {
-            log.error("Не вдалося перемкнути акаунт: \(error.localizedDescription)")
+            log.error(String(localized: "Не вдалося перемкнути акаунт: \(error.localizedDescription)"))
         }
     }
 
@@ -273,7 +273,7 @@ final class AppState {
             projects = []
             projectsError = error.localizedDescription
             noteAuthProblem(error.localizedDescription)
-            log.warning("Не вдалося отримати список проєктів (можна ввести ID вручну): \(error.localizedDescription)")
+            log.warning(String(localized: "Не вдалося отримати список проєктів (можна ввести ID вручну): \(error.localizedDescription)"))
         }
     }
 
@@ -310,7 +310,7 @@ final class AppState {
             if selectedInstanceID == nil {
                 selectedInstanceID = list.first(where: \.isWindows)?.id ?? list.first?.id
             }
-            log.info("Проєкт \(project): ВМ — \(list.count)")
+            log.info(String(localized: "Проєкт \(project): ВМ — \(list.count)"))
         } catch {
             guard token == instancesLoadToken, project == selectedProjectID else { return }
             instancesError = error.localizedDescription
@@ -336,11 +336,11 @@ final class AppState {
     @discardableResult
     func openTunnel(for instance: ComputeInstance) -> IAPTunnel? {
         guard let client else {
-            log.error("gcloud не готовий")
+            log.error(String(localized: "gcloud не готовий"))
             return nil
         }
         if instance.status != .running {
-            log.warning("[\(instance.name)] ВМ має статус \(instance.rawStatus) — тунель, найімовірніше, не відкриється")
+            log.warning(String(localized: "[\(instance.name)] ВМ має статус \(instance.rawStatus) — тунель, найімовірніше, не відкриється"))
         }
         let key = instance.key(project: selectedProjectID)
         if tunnels.tunnel(for: key)?.state.isActive != true {
@@ -422,7 +422,7 @@ final class AppState {
             rdpSessions[key] = nil
             rdpErrors[key] = error.localizedDescription
             noteAuthProblem(error.localizedDescription)
-            log.error("[\(instance.name)] RDP не запущено: \(error.localizedDescription)")
+            log.error(String(localized: "[\(instance.name)] RDP не запущено: \(error.localizedDescription)"))
             return
         }
         // Поки чекали на тунель, користувач міг натиснути «Закрити RDP».
@@ -455,12 +455,12 @@ final class AppState {
                 .map(\.key.name)
                 .sorted()
             guard others.isEmpty else {
-                log.info("[\(key.name)] Тунель закрито; Windows App лишається відкритою — у ній є інші сесії: \(others.joined(separator: ", "))")
+                log.info(String(localized: "[\(key.name)] Тунель закрито; Windows App лишається відкритою — у ній є інші сесії: \(others.joined(separator: ", "))"))
                 return
             }
             Task {
                 if await WindowsAppLauncher.quit() {
-                    log.info("[\(key.name)] Windows App закрито")
+                    log.info(String(localized: "[\(key.name)] Windows App закрито"))
                 }
             }
         }
@@ -474,11 +474,11 @@ final class AppState {
                 settings: settings,
                 connectionName: key.name
             )
-            log.success("[\(key.name)] Windows App запущено → 127.0.0.1:\(port)")
+            log.success(String(localized: "[\(key.name)] Windows App запущено → 127.0.0.1:\(port)"))
         } catch {
             rdpSessions[key] = nil
             rdpErrors[key] = error.localizedDescription
-            log.error("[\(key.name)] Не вдалося запустити Windows App: \(error.localizedDescription)")
+            log.error(String(localized: "[\(key.name)] Не вдалося запустити Windows App: \(error.localizedDescription)"))
         }
     }
 
@@ -488,7 +488,7 @@ final class AppState {
         for key in keys {
             rdpSessions[key] = nil
             if tunnels.tunnel(for: key)?.state.isActive == true {
-                log.info("[\(key.name)] Windows App закрито — закриваю тунель")
+                log.info(String(localized: "[\(key.name)] Windows App закрито — закриваю тунель"))
                 tunnels.close(key)
             }
         }
@@ -523,11 +523,11 @@ final class AppState {
     ) async {
         guard let executable = freeRDPExecutable else {
             rdpSessions[key] = nil
-            log.error("[\(key.name)] FreeRDP не знайдено. Встановіть: \(FreeRDPLocator.installHint)")
+            log.error(String(localized: "[\(key.name)] FreeRDP не знайдено. Встановіть: \(FreeRDPLocator.installHint)"))
             return
         }
         if FreeRDPLocator.needsXQuartz(executable) {
-            log.warning("[\(key.name)] \(executable.lastPathComponent) потребує XQuartz; рекомендовано sdl-freerdp")
+            log.warning(String(localized: "[\(key.name)] \(executable.lastPathComponent) потребує XQuartz; рекомендовано sdl-freerdp"))
         }
 
         var settings = initialSettings
@@ -539,7 +539,7 @@ final class AppState {
                 // Читання може показати діалог доступу до Keychain — не блокуємо головний потік.
                 password = try await Task.detached { try keychain.password(account: account) }.value
             } catch {
-                log.warning("[\(key.name)] Не вдалося прочитати пароль з Keychain: \(error.localizedDescription)")
+                log.warning(String(localized: "[\(key.name)] Не вдалося прочитати пароль з Keychain: \(error.localizedDescription)"))
             }
         }
 
@@ -558,7 +558,7 @@ final class AppState {
             guard let response = await requestCredentials(request) else {
                 // Скасовано у вікні входу (або натиснуто «Закрити RDP»).
                 guard rdpSessions[key] != nil else { return }
-                log.info("[\(key.name)] Вхід скасовано")
+                log.info(String(localized: "[\(key.name)] Вхід скасовано"))
                 if keepTunnelOnCancel {
                     rdpSessions[key] = nil
                 } else {
@@ -584,7 +584,7 @@ final class AppState {
                 try await tunnel.waitUntilReady()
             } catch {
                 rdpSessions[key] = nil
-                log.error("[\(key.name)] RDP не запущено: \(error.localizedDescription)")
+                log.error(String(localized: "[\(key.name)] RDP не запущено: \(error.localizedDescription)"))
                 return
             }
         }
@@ -599,11 +599,15 @@ final class AppState {
                 sdlClient: !FreeRDPLocator.needsXQuartz(executable)
             )
             try freeRDPSessions.launch(executable: executable, arguments: arguments, instance: key)
-            log.success("[\(key.name)] FreeRDP запущено → 127.0.0.1:\(tunnel.localPort)\(password == nil ? "" : " (автовхід)")")
+            if password == nil {
+                log.success(String(localized: "[\(key.name)] FreeRDP запущено → 127.0.0.1:\(tunnel.localPort)"))
+            } else {
+                log.success(String(localized: "[\(key.name)] FreeRDP запущено → 127.0.0.1:\(tunnel.localPort) (автовхід)"))
+            }
         } catch {
             rdpSessions[key] = nil
             rdpErrors[key] = error.localizedDescription
-            log.error("[\(key.name)] Не вдалося запустити FreeRDP: \(error.localizedDescription)")
+            log.error(String(localized: "[\(key.name)] Не вдалося запустити FreeRDP: \(error.localizedDescription)"))
         }
     }
 
@@ -614,7 +618,7 @@ final class AppState {
             break
         case .normal:
             // Вікно FreeRDP закрили — RDP закрито, тунель більше не потрібен.
-            log.info("[\(key.name)] RDP-сесію закрито — закриваю тунель")
+            log.info(String(localized: "[\(key.name)] RDP-сесію закрито — закриваю тунель"))
             closeRDP(key)
         case .authenticationFailed:
             guard let tunnel = tunnels.tunnel(for: key), tunnel.state.isActive else {
@@ -627,7 +631,7 @@ final class AppState {
                     tunnel: tunnel,
                     settings: connectionSettings(for: key),
                     keepTunnelOnCancel: false,
-                    errorMessage: "Сервер відхилив ім'я користувача або пароль. Спробуйте ще раз."
+                    errorMessage: String(localized: "Сервер відхилив ім'я користувача або пароль. Спробуйте ще раз.")
                 )
             }
         case .failed(let problem):
@@ -662,7 +666,11 @@ final class AppState {
         if let url = freeRDPExecutable {
             log.info("FreeRDP: \(url.path)")
         } else {
-            log.warning("FreeRDP не знайдено\(preferences.freeRDPPath.map { " за шляхом \($0)" } ?? "")")
+            if let path = preferences.freeRDPPath {
+                log.warning(String(localized: "FreeRDP не знайдено за шляхом \(path)"))
+            } else {
+                log.warning(String(localized: "FreeRDP не знайдено"))
+            }
         }
     }
 
@@ -698,13 +706,13 @@ final class AppState {
     func saveConnectionSettings(_ settings: ConnectionSettings, newPassword: String?, key: InstanceKey) -> Bool {
         let errors = settings.validationErrors
         guard errors.isEmpty else {
-            log.error("[\(key.name)] Налаштування не збережено: \(errors.joined(separator: "; "))")
+            log.error(String(localized: "[\(key.name)] Налаштування не збережено: \(errors.joined(separator: "; "))"))
             return false
         }
         do {
             if let password = newPassword, !password.isEmpty {
                 guard !settings.username.isEmpty else {
-                    log.error("[\(key.name)] Вкажіть ім'я користувача, щоб зберегти пароль")
+                    log.error(String(localized: "[\(key.name)] Вкажіть ім'я користувача, щоб зберегти пароль"))
                     return false
                 }
                 try keychain.setPassword(
@@ -712,14 +720,14 @@ final class AppState {
                     account: keychainAccount(for: key, username: settings.username),
                     label: "IAP Connect — \(key.name) (\(settings.qualifiedUsername))"
                 )
-                log.info("[\(key.name)] Пароль для \(settings.qualifiedUsername) збережено в Keychain")
+                log.info(String(localized: "[\(key.name)] Пароль для \(settings.qualifiedUsername) збережено в Keychain"))
             }
             try connectionStore.save(settings, project: key.project, instance: key.name)
-            log.success("[\(key.name)] Налаштування підключення збережено")
+            log.success(String(localized: "[\(key.name)] Налаштування підключення збережено"))
             settingsRevision += 1
             return true
         } catch {
-            log.error("[\(key.name)] Не вдалося зберегти налаштування: \(error.localizedDescription)")
+            log.error(String(localized: "[\(key.name)] Не вдалося зберегти налаштування: \(error.localizedDescription)"))
             return false
         }
     }
@@ -728,7 +736,7 @@ final class AppState {
         guard !username.isEmpty else { return }
         do {
             try keychain.deletePassword(account: keychainAccount(for: instance, username: username))
-            log.info("[\(instance.name)] Пароль для \(username) видалено з Keychain")
+            log.info(String(localized: "[\(instance.name)] Пароль для \(username) видалено з Keychain"))
         } catch {
             log.error("[\(instance.name)] \(error.localizedDescription)")
         }
@@ -740,7 +748,7 @@ final class AppState {
         deleteStoredPassword(for: instance, username: current.username)
         do {
             try connectionStore.remove(project: selectedProjectID, instance: instance.name)
-            log.info("[\(instance.name)] Налаштування підключення скинуто до типових")
+            log.info(String(localized: "[\(instance.name)] Налаштування підключення скинуто до типових"))
         } catch {
             log.error("[\(instance.name)] \(error.localizedDescription)")
         }
@@ -749,7 +757,7 @@ final class AppState {
     /// Відкриває connections.json. Пошкоджений файл зберігається як резервна копія, щоб не втратити дані.
     private static func makeConnectionStore(log: EventLog) -> ConnectionSettingsStore {
         guard let file = try? JSONFileStore<ConnectionSettingsStore.FileContents>(fileName: "connections.json") else {
-            log.error("Немає доступу до Application Support — налаштування підключень не зберігатимуться")
+            log.error(String(localized: "Немає доступу до Application Support — налаштування підключень не зберігатимуться"))
             return ConnectionSettingsStore()
         }
         do {
@@ -758,7 +766,7 @@ final class AppState {
             let stamp = Int(Date().timeIntervalSince1970)
             let backup = file.url.deletingLastPathComponent().appendingPathComponent("connections.broken-\(stamp).json")
             try? FileManager.default.moveItem(at: file.url, to: backup)
-            log.error("connections.json пошкоджено (\(error.localizedDescription)); збережено як \(backup.lastPathComponent), починаю з типових")
+            log.error(String(localized: "connections.json пошкоджено (\(error.localizedDescription)); збережено як \(backup.lastPathComponent), починаю з типових"))
             return (try? ConnectionSettingsStore(file: file)) ?? ConnectionSettingsStore()
         }
     }
@@ -779,7 +787,7 @@ final class AppState {
         do {
             try preferencesStore?.save(preferences)
         } catch {
-            log.warning("Не вдалося зберегти preferences.json: \(error.localizedDescription)")
+            log.warning(String(localized: "Не вдалося зберегти preferences.json: \(error.localizedDescription)"))
         }
     }
 }

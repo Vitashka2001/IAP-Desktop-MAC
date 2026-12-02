@@ -19,7 +19,7 @@ struct SidebarView: View {
                 }
             } header: {
                 HStack {
-                    Text("Віртуальні машини")
+                    Text(String(localized: "Віртуальні машини"))
                     Spacer()
                     if state.isLoadingInstances && !state.instances.isEmpty {
                         ProgressView().controlSize(.mini)
@@ -29,7 +29,7 @@ struct SidebarView: View {
 
             let active = state.tunnels.activeTunnels
             if !active.isEmpty {
-                Section("Активні тунелі (\(active.count))") {
+                Section(String(localized: "Активні тунелі (\(active.count))")) {
                     ForEach(active) { tunnel in
                         ActiveTunnelRow(tunnel: tunnel, showProject: tunnel.key.project != state.selectedProjectID)
                     }
@@ -71,12 +71,12 @@ struct SidebarView: View {
             ProgressView()
         } else if let error = state.instancesError, state.instances.isEmpty {
             ContentUnavailableView {
-                Label("Помилка", systemImage: "exclamationmark.triangle")
+                Label(String(localized: "Помилка"), systemImage: "exclamationmark.triangle")
             } description: {
                 Text(error).textSelection(.enabled)
             }
         } else if state.instances.isEmpty && !state.selectedProjectID.isEmpty && state.gcloudStatus.isReady {
-            ContentUnavailableView("Немає ВМ", systemImage: "server.rack")
+            ContentUnavailableView(String(localized: "Немає ВМ"), systemImage: "server.rack")
         } else if !state.instances.isEmpty && state.filteredInstances.isEmpty {
             ContentUnavailableView.search(text: state.instanceFilter)
         }
@@ -109,7 +109,7 @@ struct InstanceRow: View {
             if let tunnel, tunnel.state.isActive {
                 Image(systemName: tunnel.state != .connected ? "ellipsis" : (rdpOpen ? "play.display" : "link"))
                     .foregroundStyle(tunnel.state.color)
-                    .help("\(rdpOpen ? "RDP відкрито" : tunnel.state.title) · порт \(tunnel.localPort)")
+                    .help(rdpOpen ? String(localized: "RDP відкрито · порт \(tunnel.localPort)") : String(localized: "\(tunnel.state.title) · порт \(tunnel.localPort)"))
             }
         }
         .padding(.vertical, 2)
@@ -140,14 +140,14 @@ struct ActiveTunnelRow: View {
                 Text("↻\(tunnel.reconnectCount)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .help("Перепідключень: \(tunnel.reconnectCount)")
+                    .help(String(localized: "Перепідключень: \(tunnel.reconnectCount)"))
             }
             let rdpOpen = state.isRDPOpen(tunnel.key)
             if rdpOpen {
                 Image(systemName: "play.display")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .help("RDP відкрито")
+                    .help(String(localized: "RDP відкрито"))
             }
             Button {
                 state.closeConnection(tunnel.key)
@@ -157,7 +157,7 @@ struct ActiveTunnelRow: View {
             }
             .buttonStyle(.borderless)
             .hoverHighlight()
-            .help(rdpOpen ? "Закрити RDP і тунель" : "Закрити тунель")
+            .help(rdpOpen ? String(localized: "Закрити RDP і тунель") : String(localized: "Закрити тунель"))
         }
     }
 }
@@ -176,13 +176,13 @@ struct ProjectSelectorView: View {
         HStack(spacing: 4) {
             Image(systemName: "folder")
                 .foregroundStyle(.secondary)
-            TextField("ID проєкту", text: draftState.projectedValue)
+            TextField(String(localized: "ID проєкту"), text: draftState.projectedValue)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { Task { await state.selectProject(draft) } }
 
             Menu {
                 if state.projects.isEmpty {
-                    Text(state.projectsError == nil ? "Список проєктів порожній" : "Не вдалося отримати список")
+                    Text(state.projectsError == nil ? String(localized: "Список проєктів порожній") : String(localized: "Не вдалося отримати список"))
                 }
                 ForEach(state.projects) { project in
                     Button(project.displayName) {
@@ -191,7 +191,7 @@ struct ProjectSelectorView: View {
                     }
                 }
                 Divider()
-                Button("Оновити список проєктів") {
+                Button(String(localized: "Оновити список проєктів")) {
                     Task { await state.loadProjects() }
                 }
             } label: {
@@ -219,11 +219,11 @@ struct AccountFooterView: View {
                 .foregroundStyle(attention ? Color.orange : Color.accentColor)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(state.activeAccount ?? "Не виконано вхід")
+                Text(state.activeAccount ?? String(localized: "Не виконано вхід"))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
-                Text(state.needsReauth ? "Потрібен повторний вхід" : "Акаунт gcloud")
+                Text(state.needsReauth ? String(localized: "Потрібен повторний вхід") : String(localized: "Акаунт gcloud"))
                     .font(.caption)
                     .foregroundStyle(state.needsReauth ? Color.orange : Color.secondary)
             }
@@ -232,15 +232,15 @@ struct AccountFooterView: View {
 
             if state.isLoggingIn {
                 ProgressView().controlSize(.small)
-                Button("Скасувати") { state.cancelLogin() }
+                Button(String(localized: "Скасувати")) { state.cancelLogin() }
                     .hoverLift()
             } else if state.needsReauth {
-                Button("Увійти знову") { state.login() }
+                Button(String(localized: "Увійти знову")) { state.login() }
                     .buttonStyle(.borderedProminent)
                     .hoverLift()
                     .disabled(!state.gcloudStatus.isReady)
             } else if state.activeAccount == nil {
-                Button("Увійти") { state.login() }
+                Button(String(localized: "Увійти")) { state.login() }
                     .buttonStyle(.borderedProminent)
                     .hoverLift()
                     .disabled(!state.gcloudStatus.isReady)
@@ -258,8 +258,8 @@ struct AccountFooterView: View {
                         }
                     }
                     Divider()
-                    Button("Увійти іншим акаунтом…") { state.login() }
-                    Button("Оновити") { Task { await state.refreshAccounts() } }
+                    Button(String(localized: "Увійти іншим акаунтом…")) { state.login() }
+                    Button(String(localized: "Оновити")) { Task { await state.refreshAccounts() } }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -305,7 +305,7 @@ struct SidebarSearchField: View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(focused ? Color.accentColor : Color.secondary)
-            TextField("Пошук ВМ", text: $text)
+            TextField(String(localized: "Пошук ВМ"), text: $text)
                 .textFieldStyle(.plain)
                 .focused(isFocused)
                 .onExitCommand {
@@ -320,7 +320,7 @@ struct SidebarSearchField: View {
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
-                .help("Очистити пошук")
+                .help(String(localized: "Очистити пошук"))
             }
         }
         .padding(.horizontal, 8)
@@ -334,6 +334,6 @@ struct SidebarSearchField: View {
                 .strokeBorder(Color.accentColor.opacity(focused ? 0.8 : 0), lineWidth: 1.5)
         }
         .animation(.easeOut(duration: 0.12), value: focused)
-        .help("Пошук ВМ (⌘F); Esc — очистити")
+        .help(String(localized: "Пошук ВМ (⌘F); Esc — очистити"))
     }
 }

@@ -8,10 +8,10 @@ enum KeychainError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .unexpectedStatus(let status):
-            let text = SecCopyErrorMessageString(status, nil) as String? ?? "код \(status)"
-            return "Помилка Keychain: \(text)"
+            let text = SecCopyErrorMessageString(status, nil) as String? ?? String(localized: "код \(status)")
+            return String(localized: "Помилка Keychain: \(text)")
         case .invalidData:
-            return "Keychain повернув некоректні дані"
+            return String(localized: "Keychain повернув некоректні дані")
         }
     }
 }

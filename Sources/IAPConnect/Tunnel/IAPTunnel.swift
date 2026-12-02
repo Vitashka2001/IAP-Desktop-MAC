@@ -28,14 +28,14 @@ enum TunnelState: Equatable, Sendable {
 
     var title: String {
         switch self {
-        case .stopped: return "Не підключено"
-        case .connecting: return "Підключається…"
-        case .connected: return "Підключено"
+        case .stopped: return String(localized: "Не підключено")
+        case .connecting: return String(localized: "Підключається…")
+        case .connected: return String(localized: "Підключено")
         case .reconnecting(let attempt, let retryIn):
             return retryIn > 0
-                ? "Перепідключення через \(retryIn) с (спроба \(attempt))"
-                : "Перепідключення (спроба \(attempt))…"
-        case .failed: return "Помилка"
+                ? String(localized: "Перепідключення через \(retryIn) с (спроба \(attempt))")
+                : String(localized: "Перепідключення (спроба \(attempt))…")
+        case .failed: return String(localized: "Помилка")
         }
     }
 }
@@ -47,9 +47,9 @@ enum TunnelError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noFreePort: return "Не знайдено вільного локального порту"
+        case .noFreePort: return String(localized: "Не знайдено вільного локального порту")
         case .failed(let message): return message
-        case .stopped: return "Тунель закрито"
+        case .stopped: return String(localized: "Тунель закрито")
         }
     }
 }
@@ -145,7 +145,7 @@ final class IAPTunnel: Identifiable {
         reconnectAttempt = 0
         connectedAt = nil
         if state != .stopped {
-            log.info("[\(key.name)] Закриваю тунель (порт \(localPort))")
+            log.info(String(localized: "[\(key.name)] Закриваю тунель (порт \(localPort))"))
         }
         state = .stopped
         terminateProcess()
@@ -185,7 +185,7 @@ final class IAPTunnel: Identifiable {
                 fail(TunnelError.noFreePort.localizedDescription)
                 return
             }
-            log.warning("[\(key.name)] Порт \(localPort) зайнятий, використовую \(newPort)")
+            log.warning(String(localized: "[\(key.name)] Порт \(localPort) зайнятий, використовую \(newPort)"))
             localPort = newPort
         }
 
@@ -234,14 +234,14 @@ final class IAPTunnel: Identifiable {
         }
 
         if reconnectAttempt == 0 {
-            log.info("[\(key.name)] Старт тунелю: gcloud \(arguments.joined(separator: " "))")
+            log.info(String(localized: "[\(key.name)] Старт тунелю: gcloud \(arguments.joined(separator: " "))"))
         }
         do {
             try process.run()
         } catch {
             pipe.fileHandleForReading.readabilityHandler = nil
             continuation.finish()
-            fail("Не вдалося запустити gcloud: \(error.localizedDescription)")
+            fail(String(localized: "Не вдалося запустити gcloud: \(error.localizedDescription)"))
             return
         }
         self.process = process
@@ -260,13 +260,13 @@ final class IAPTunnel: Identifiable {
 
                 let elapsed = Date().timeIntervalSince(started)
                 if elapsed > 2, PortAllocator.isListening(port: self.localPort) {
-                    self.markConnected(source: "TCP-перевірка")
+                    self.markConnected(source: String(localized: "TCP-перевірка"))
                     return
                 }
                 if elapsed > timeout {
                     let details = self.recentErrors.last.map { ": \($0)" } ?? ""
                     // Процес завершуємо, а рішення (помилка чи наступна спроба) приймає processExited.
-                    self.pendingFailureReason = "Тунель не відкрився за \(Int(timeout)) с\(details)"
+                    self.pendingFailureReason = String(localized: "Тунель не відкрився за \(Int(timeout)) с\(details)")
                     self.terminateProcess()
                     return
                 }
@@ -311,9 +311,9 @@ final class IAPTunnel: Identifiable {
         state = .connected
         connectedAt = Date()
         if reconnectAttempt > 0 {
-            log.success("[\(key.name)] Тунель відновлено: 127.0.0.1:\(localPort) (спроба \(reconnectAttempt))")
+            log.success(String(localized: "[\(key.name)] Тунель відновлено: 127.0.0.1:\(localPort) (спроба \(reconnectAttempt))"))
         } else {
-            log.success("[\(key.name)] Тунель готовий: 127.0.0.1:\(localPort) → \(key.name):\(remotePort) (\(source))")
+            log.success(String(localized: "[\(key.name)] Тунель готовий: 127.0.0.1:\(localPort) → \(key.name):\(remotePort) (\(source))"))
         }
         reconnectAttempt = 0
     }
@@ -328,14 +328,14 @@ final class IAPTunnel: Identifiable {
 
         if stopRequested {
             state = .stopped
-            log.info("[\(key.name)] Процес тунелю завершено")
+            log.info(String(localized: "[\(key.name)] Процес тунелю завершено"))
             return
         }
 
         let reason = pendingFailureReason
             ?? recentErrors.last
             ?? recentLines.last
-            ?? "gcloud завершився з кодом \(status)"
+            ?? String(localized: "gcloud завершився з кодом \(status)")
         pendingFailureReason = nil
 
         let wasConnected = state == .connected
@@ -345,7 +345,7 @@ final class IAPTunnel: Identifiable {
         if autoReconnect, wasConnected || wasReconnecting {
             scheduleReconnect(after: reason)
         } else if wasConnected {
-            fail("Тунель неочікувано завершився: \(reason)")
+            fail(String(localized: "Тунель неочікувано завершився: \(reason)"))
         } else {
             fail(reason)
         }
@@ -356,14 +356,14 @@ final class IAPTunnel: Identifiable {
         guard reconnectAttempt <= reconnectPolicy.maxConsecutiveAttempts else {
             let attempts = reconnectAttempt - 1
             reconnectAttempt = 0
-            fail("Не вдалося перепідключитися після \(attempts) спроб: \(reason)")
+            fail(String(localized: "Не вдалося перепідключитися після \(attempts) спроб: \(reason)"))
             return
         }
 
         let attempt = reconnectAttempt
         let delay = reconnectPolicy.delay(forAttempt: attempt)
         state = .reconnecting(attempt: attempt, retryIn: delay)
-        log.warning("[\(key.name)] Тунель упав (\(reason)). Перепідключення через \(delay) с, спроба \(attempt)")
+        log.warning(String(localized: "[\(key.name)] Тунель упав (\(reason)). Перепідключення через \(delay) с, спроба \(attempt)"))
 
         reconnectTask?.cancel()
         reconnectTask = Task { [weak self] in

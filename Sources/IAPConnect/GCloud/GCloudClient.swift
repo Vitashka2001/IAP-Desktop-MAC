@@ -23,7 +23,7 @@ struct GCloudClient: Sendable {
         do {
             return try JSONDecoder().decode(T.self, from: result.stdout)
         } catch {
-            throw ProcessError.failed(code: 0, message: "Не вдалося розібрати відповідь gcloud: \(error.localizedDescription)")
+            throw ProcessError.failed(code: 0, message: String(localized: "Не вдалося розібрати відповідь gcloud: \(error.localizedDescription)"))
         }
     }
 
@@ -82,7 +82,7 @@ struct GCloudClient: Sendable {
 
 /// Витягує зрозуміле повідомлення про помилку зі stderr gcloud.
 enum GCloudErrorParser {
-    static let authExpiredMessage = "Термін дії входу gcloud минув — натисніть «Увійти»."
+    static let authExpiredMessage = String(localized: "Термін дії входу gcloud минув — натисніть «Увійти».")
 
     private static let authExpiredMarkers = [
         "Reauthentication failed",
@@ -100,10 +100,10 @@ enum GCloudErrorParser {
 
     static func message(from stderr: String, exitCode: Int32) -> String {
         if stderr.contains("no longer supported by gcloud") || stderr.contains("compatible version of Python") {
-            return "gcloud не запускається: потрібен Python 3.10+. Виконайте `~/google-cloud-sdk/install.sh --install-python true` або задайте CLOUDSDK_PYTHON."
+            return String(localized: "gcloud не запускається: потрібен Python 3.10+. Виконайте `~/google-cloud-sdk/install.sh --install-python true` або задайте CLOUDSDK_PYTHON.")
         }
         if stderr.contains("You do not currently have an active account selected") {
-            return "Немає активного акаунта gcloud — натисніть «Увійти»."
+            return String(localized: "Немає активного акаунта gcloud — натисніть «Увійти».")
         }
         if isAuthExpired(stderr) {
             return authExpiredMessage
@@ -122,7 +122,7 @@ enum GCloudErrorParser {
         if !tail.isEmpty {
             return tail
         }
-        return "gcloud завершився з кодом \(exitCode)"
+        return String(localized: "gcloud завершився з кодом \(exitCode)")
     }
 
     /// `ERROR: (gcloud.compute.instances.list) Some text` → `Some text`.

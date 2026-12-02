@@ -12,9 +12,9 @@ struct LogView: View {
 
         var title: String {
             switch self {
-            case .events: return "Події"
-            case .all: return "Усе (з виводом gcloud)"
-            case .problems: return "Тільки проблеми"
+            case .events: return String(localized: "Події")
+            case .all: return String(localized: "Усе (з виводом gcloud)")
+            case .problems: return String(localized: "Тільки проблеми")
             }
         }
 
@@ -69,7 +69,7 @@ struct LogView: View {
                 .listStyle(.plain)
                 .overlay {
                     if entries.isEmpty {
-                        Text("Записів немає").foregroundStyle(.secondary)
+                        Text(String(localized: "Записів немає")).foregroundStyle(.secondary)
                     }
                 }
                 .onChange(of: entries.last?.id) { _, last in
@@ -81,9 +81,9 @@ struct LogView: View {
 
     private var toolbar: some View {
         HStack(spacing: 10) {
-            Text("Журнал подій").font(.headline)
+            Text(String(localized: "Журнал подій")).font(.headline)
 
-            Picker("Фільтр", selection: filterState.projectedValue) {
+            Picker(String(localized: "Фільтр"), selection: filterState.projectedValue) {
                 ForEach(Filter.allCases) { Text($0.title).tag($0) }
             }
             .labelsHidden()
@@ -97,7 +97,7 @@ struct LogView: View {
                 Label("\(problems)", systemImage: "xmark.octagon.fill")
                     .foregroundStyle(.red)
                     .font(.caption)
-                    .help("Помилок у журналі")
+                    .help(String(localized: "Помилок у журналі"))
             }
 
             Spacer()
@@ -110,13 +110,13 @@ struct LogView: View {
                     Image(systemName: "doc.on.doc")
                 }
                 .hoverHighlight()
-                .help("Скопіювати видимі записи")
+                .help(String(localized: "Скопіювати видимі записи"))
 
                 Button(action: saveToFile) {
                     Image(systemName: "square.and.arrow.down")
                 }
                 .hoverHighlight()
-                .help("Зберегти журнал у файл…")
+                .help(String(localized: "Зберегти журнал у файл…"))
 
                 if let fileURL = state.log.fileURL {
                     Button {
@@ -125,7 +125,7 @@ struct LogView: View {
                         Image(systemName: "folder")
                     }
                     .hoverHighlight()
-                    .help("Показати файл журналу у Finder (\(fileURL.path))")
+                    .help(String(localized: "Показати файл журналу у Finder (\(fileURL.path))"))
                 }
 
                 Button {
@@ -134,7 +134,7 @@ struct LogView: View {
                     Image(systemName: "trash")
                 }
                 .hoverHighlight()
-                .help("Очистити журнал у вікні (файл журналу не змінюється)")
+                .help(String(localized: "Очистити журнал у вікні (файл журналу не змінюється)"))
             }
             .buttonStyle(.borderless)
         }
@@ -149,7 +149,7 @@ struct LogView: View {
         do {
             try state.log.plainText(levels: filter.levels).write(to: url, atomically: true, encoding: .utf8)
         } catch {
-            state.log.error("Не вдалося зберегти журнал: \(error.localizedDescription)")
+            state.log.error(String(localized: "Не вдалося зберегти журнал: \(error.localizedDescription)"))
         }
     }
 }

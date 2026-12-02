@@ -18,9 +18,9 @@ struct InstanceDetailView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
 
-            Picker("Розділ", selection: tabState.projectedValue) {
-                Text("Огляд").tag(Tab.overview)
-                Text("Налаштування підключення").tag(Tab.settings)
+            Picker(String(localized: "Розділ"), selection: tabState.projectedValue) {
+                Text(String(localized: "Огляд")).tag(Tab.overview)
+                Text(String(localized: "Налаштування підключення")).tag(Tab.settings)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -48,7 +48,7 @@ struct InstanceDetailView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .center, spacing: 10) {
             Image(systemName: instance.isWindows ? "pc" : "server.rack")
                 .font(.title)
                 .foregroundStyle(.secondary)
@@ -61,13 +61,13 @@ struct InstanceDetailView: View {
     }
 
     private var instanceInfo: some View {
-        GroupBox("Віртуальна машина") {
+        GroupBox(String(localized: "Віртуальна машина")) {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                InfoRow(label: "Проєкт", value: state.selectedProjectID)
-                InfoRow(label: "Зона", value: instance.zone)
-                InfoRow(label: "ОС", value: instance.osDescription)
-                InfoRow(label: "Тип машини", value: instance.machineType ?? "—")
-                InfoRow(label: "Внутрішня IP", value: instance.internalIP ?? "—")
+                InfoRow(label: String(localized: "Проєкт"), value: state.selectedProjectID)
+                InfoRow(label: String(localized: "Зона"), value: instance.zone)
+                InfoRow(label: String(localized: "ОС"), value: instance.osDescription)
+                InfoRow(label: String(localized: "Тип машини"), value: instance.machineType ?? "—")
+                InfoRow(label: String(localized: "Внутрішня IP"), value: instance.internalIP ?? "—")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(6)
@@ -83,7 +83,7 @@ struct TunnelPanel: View {
     private var tunnelState: TunnelState { tunnel?.state ?? .stopped }
 
     var body: some View {
-        GroupBox("IAP-тунель") {
+        GroupBox(String(localized: "IAP-тунель")) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     if tunnelState.isPending {
@@ -105,20 +105,20 @@ struct TunnelPanel: View {
 
                 let settings = state.connectionSettings(for: instance)
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                    InfoRow(label: "RDP-клієнт", value: settings.backend.title)
+                    InfoRow(label: String(localized: "RDP-клієнт"), value: settings.backend.title)
                     InfoRow(
-                        label: "Користувач",
-                        value: settings.qualifiedUsername.isEmpty ? "не задано (буде запит при вході)" : settings.qualifiedUsername
+                        label: String(localized: "Користувач"),
+                        value: settings.qualifiedUsername.isEmpty ? String(localized: "не задано (буде запит при вході)") : settings.qualifiedUsername
                     )
-                    InfoRow(label: "Локальний порт", value: tunnel.map { "127.0.0.1:\($0.localPort)" } ?? "—")
-                    InfoRow(label: "Порт сервера", value: String(tunnel?.remotePort ?? settings.serverPort))
-                    InfoRow(label: "Перепідключень", value: String(tunnel?.reconnectCount ?? 0))
+                    InfoRow(label: String(localized: "Локальний порт"), value: tunnel.map { "127.0.0.1:\($0.localPort)" } ?? "—")
+                    InfoRow(label: String(localized: "Порт сервера"), value: String(tunnel?.remotePort ?? settings.serverPort))
+                    InfoRow(label: String(localized: "Перепідключень"), value: String(tunnel?.reconnectCount ?? 0))
                     let freeRDPCount = state.freeRDPSessions.count(for: instance.key(project: state.selectedProjectID))
                     if freeRDPCount > 0 {
-                        InfoRow(label: "Сесій FreeRDP", value: String(freeRDPCount))
+                        InfoRow(label: String(localized: "Сесій FreeRDP"), value: String(freeRDPCount))
                     }
                     if let connectedAt = tunnel?.connectedAt {
-                        InfoRow(label: "Підключено о", value: connectedAt.formatted(date: .omitted, time: .standard))
+                        InfoRow(label: String(localized: "Підключено о"), value: connectedAt.formatted(date: .omitted, time: .standard))
                     }
                 }
 
@@ -128,7 +128,7 @@ struct TunnelPanel: View {
                         Button(role: .destructive) {
                             state.closeConnection(for: instance)
                         } label: {
-                            Label("Закрити RDP", systemImage: "stop.circle.fill")
+                            Label(String(localized: "Закрити RDP"), systemImage: "stop.circle.fill")
                                 .frame(minWidth: 110)
                         }
                         .buttonStyle(.borderedProminent)
@@ -136,14 +136,14 @@ struct TunnelPanel: View {
                         .controlSize(.large)
                         .hoverLift()
                         .help(settings.backend == .windowsApp
-                            ? "Закрити тунель і Windows App"
-                            : "Закрити тунель і вікно FreeRDP")
+                            ? String(localized: "Закрити тунель і Windows App")
+                            : String(localized: "Закрити тунель і вікно FreeRDP"))
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
                     } else {
                         Button {
                             Task { await state.openRDP(for: instance) }
                         } label: {
-                            Label("Відкрити RDP", systemImage: "play.display")
+                            Label(String(localized: "Відкрити RDP"), systemImage: "play.display")
                                 .frame(minWidth: 110)
                         }
                         .buttonStyle(.borderedProminent)
@@ -158,33 +158,33 @@ struct TunnelPanel: View {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString("127.0.0.1:\(port)", forType: .string)
                         } label: {
-                            Label("Скопіювати адресу", systemImage: "doc.on.doc")
+                            Label(String(localized: "Скопіювати адресу"), systemImage: "doc.on.doc")
                         }
                         .controlSize(.large)
                         .hoverLift()
-                        .help("127.0.0.1:\(port) — для ручного підключення іншим клієнтом")
+                        .help(String(localized: "127.0.0.1:\(port) — для ручного підключення іншим клієнтом"))
                     }
 
                     if tunnelState.isActive {
                         Button(role: .destructive) {
                             state.closeTunnelOnly(for: instance)
                         } label: {
-                            Label("Закрити тунель", systemImage: "xmark.circle")
+                            Label(String(localized: "Закрити тунель"), systemImage: "xmark.circle")
                         }
                         .controlSize(.large)
                         .hoverLift()
                         .help(rdpOpen
-                            ? "Закрити тільки тунель; RDP-клієнт лишиться відкритим, але сесія розірветься"
-                            : "Зупинити тунель")
+                            ? String(localized: "Закрити тільки тунель; RDP-клієнт лишиться відкритим, але сесія розірветься")
+                            : String(localized: "Зупинити тунель"))
                     } else {
                         Button {
                             state.openTunnel(for: instance)
                         } label: {
-                            Label("Тільки тунель", systemImage: "link")
+                            Label(String(localized: "Тільки тунель"), systemImage: "link")
                         }
                         .controlSize(.large)
                         .hoverLift()
-                        .help("Відкрити тунель без запуску RDP-клієнта")
+                        .help(String(localized: "Відкрити тунель без запуску RDP-клієнта"))
                     }
                 }
                 .animation(.spring(response: 0.3, dampingFraction: 0.8), value: rdpOpen)
@@ -201,7 +201,7 @@ struct TunnelPanel: View {
 
                 switch settings.backend {
                 case .windowsApp where !WindowsAppLauncher.isInstalled:
-                    Label("Windows App не встановлено — встановіть з App Store.", systemImage: "info.circle")
+                    Label(String(localized: "Windows App не встановлено — встановіть з App Store."), systemImage: "info.circle")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 case .freeRDP:
@@ -251,9 +251,9 @@ private struct RDPProgressCard: View {
             ProgressView()
                 .controlSize(.small)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Запускаю FreeRDP для \(instanceName)…")
+                Text(String(localized: "Запускаю FreeRDP для \(instanceName)…"))
                     .font(.callout.weight(.medium))
-                Text("Якщо підключитися не вдасться, причина з'явиться тут.")
+                Text(String(localized: "Якщо підключитися не вдасться, причина з'явиться тут."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -278,7 +278,7 @@ private struct RDPErrorCard: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Не вдалося підключитися")
+                Text(String(localized: "Не вдалося підключитися"))
                     .font(.callout.weight(.semibold))
                 Text(message)
                     .font(.callout)
@@ -294,7 +294,7 @@ private struct RDPErrorCard: View {
             }
             .buttonStyle(.borderless)
             .hoverHighlight()
-            .help("Сховати")
+            .help(String(localized: "Сховати"))
         }
         .padding(12)
         .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))

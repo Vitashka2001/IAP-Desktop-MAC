@@ -11,7 +11,7 @@ enum FreeRDPArguments {
         var errorDescription: String? {
             switch self {
             case .lineBreakInValue(let field):
-                return "Поле «\(field)» містить перенос рядка — FreeRDP не може його прийняти"
+                return String(localized: "Поле «\(field)» містить перенос рядка — FreeRDP не може його прийняти")
             }
         }
     }
@@ -31,7 +31,7 @@ enum FreeRDPArguments {
         let domain = s.domain.trimmingCharacters(in: .whitespaces)
         let drive = s.drivePath.trimmingCharacters(in: .whitespaces)
 
-        for (field, value) in [("Користувач", username), ("Домен", domain), ("Пароль", password ?? ""), ("Папка", drive), ("Назва", title)]
+        for (field, value) in [(String(localized: "Користувач"), username), (String(localized: "Домен"), domain), (String(localized: "Пароль"), password ?? ""), (String(localized: "Папка"), drive), (String(localized: "Назва"), title)]
         where value.contains(where: \.isNewline) {
             throw BuildError.lineBreakInValue(field)
         }
@@ -145,23 +145,23 @@ enum FreeRDPLocator {
 /// Пояснення помилок FreeRDP за кодами ERRCONNECT_* у stderr.
 enum FreeRDPErrorParser {
     private static let known: [(String, String)] = [
-        ("ERRCONNECT_LOGON_FAILURE", "невірне ім'я користувача або пароль"),
-        ("ERRCONNECT_AUTHENTICATION_FAILED", "помилка автентифікації (перевірте логін, пароль і домен)"),
-        ("ERRCONNECT_WRONG_PASSWORD", "невірний пароль"),
-        ("ERRCONNECT_PASSWORD_EXPIRED", "термін дії пароля минув"),
-        ("ERRCONNECT_PASSWORD_MUST_CHANGE", "пароль потрібно змінити"),
-        ("ERRCONNECT_PASSWORD_CERTAINLY_EXPIRED", "термін дії пароля минув"),
-        ("ERRCONNECT_ACCOUNT_LOCKED_OUT", "обліковий запис заблоковано"),
-        ("ERRCONNECT_ACCOUNT_DISABLED", "обліковий запис вимкнено"),
-        ("ERRCONNECT_ACCOUNT_EXPIRED", "термін дії облікового запису минув"),
-        ("ERRCONNECT_ACCOUNT_RESTRICTION", "обмеження облікового запису"),
-        ("ERRCONNECT_LOGON_TYPE_NOT_GRANTED", "користувачу заборонено вхід через RDP"),
-        ("ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED", "не вдалося узгодити безпеку (спробуйте змінити NLA)"),
-        ("ERRCONNECT_TLS_CONNECT_FAILED", "помилка TLS-з'єднання"),
-        ("ERRCONNECT_CONNECT_CANCELLED", "підключення скасовано"),
-        ("ERRCONNECT_CONNECT_FAILED", "не вдалося з'єднатися — перевірте тунель"),
-        ("ERRCONNECT_CONNECT_TRANSPORT_FAILED", "розірвано транспортне з'єднання — перевірте тунель"),
-        ("ERRCONNECT_DNS_NAME_NOT_FOUND", "адресу не знайдено"),
+        ("ERRCONNECT_LOGON_FAILURE", String(localized: "невірне ім'я користувача або пароль")),
+        ("ERRCONNECT_AUTHENTICATION_FAILED", String(localized: "помилка автентифікації (перевірте логін, пароль і домен)")),
+        ("ERRCONNECT_WRONG_PASSWORD", String(localized: "невірний пароль")),
+        ("ERRCONNECT_PASSWORD_EXPIRED", String(localized: "термін дії пароля минув")),
+        ("ERRCONNECT_PASSWORD_MUST_CHANGE", String(localized: "пароль потрібно змінити")),
+        ("ERRCONNECT_PASSWORD_CERTAINLY_EXPIRED", String(localized: "термін дії пароля минув")),
+        ("ERRCONNECT_ACCOUNT_LOCKED_OUT", String(localized: "обліковий запис заблоковано")),
+        ("ERRCONNECT_ACCOUNT_DISABLED", String(localized: "обліковий запис вимкнено")),
+        ("ERRCONNECT_ACCOUNT_EXPIRED", String(localized: "термін дії облікового запису минув")),
+        ("ERRCONNECT_ACCOUNT_RESTRICTION", String(localized: "обмеження облікового запису")),
+        ("ERRCONNECT_LOGON_TYPE_NOT_GRANTED", String(localized: "користувачу заборонено вхід через RDP")),
+        ("ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED", String(localized: "не вдалося узгодити безпеку (спробуйте змінити NLA)")),
+        ("ERRCONNECT_TLS_CONNECT_FAILED", String(localized: "помилка TLS-з'єднання")),
+        ("ERRCONNECT_CONNECT_CANCELLED", String(localized: "підключення скасовано")),
+        ("ERRCONNECT_CONNECT_FAILED", String(localized: "не вдалося з'єднатися — перевірте тунель")),
+        ("ERRCONNECT_CONNECT_TRANSPORT_FAILED", String(localized: "розірвано транспортне з'єднання — перевірте тунель")),
+        ("ERRCONNECT_DNS_NAME_NOT_FOUND", String(localized: "адресу не знайдено")),
     ]
 
     private static let authenticationCodes = [
@@ -193,6 +193,6 @@ enum FreeRDPErrorParser {
                 }
                 return String(line)
             }
-        return lastError.map { "\($0) (код \(exitCode))" } ?? "FreeRDP завершився з кодом \(exitCode)"
+        return lastError.map { String(localized: "\($0) (код \(exitCode))") } ?? String(localized: "FreeRDP завершився з кодом \(exitCode)")
     }
 }

@@ -103,12 +103,12 @@ final class FreeRDPSessions {
         let outcome: FreeRDPOutcome
         if closingByApp.remove(id) != nil {
             outcome = .closedByApp
-            log.info("[\(key.name)] Сесію FreeRDP закрито")
+            log.info(String(localized: "[\(key.name)] Сесію FreeRDP закрито"))
         } else if let problem = FreeRDPErrorParser.describe(exitCode: status, stderr: output) {
             log.error("[\(key.name)] FreeRDP: \(problem)")
             outcome = FreeRDPErrorParser.isAuthenticationFailure(output) ? .authenticationFailed(problem) : .failed(problem)
         } else {
-            log.info("[\(key.name)] Сесію FreeRDP завершено")
+            log.info(String(localized: "[\(key.name)] Сесію FreeRDP завершено"))
             outcome = .normal
         }
         onSessionEnded?(key, outcome)
