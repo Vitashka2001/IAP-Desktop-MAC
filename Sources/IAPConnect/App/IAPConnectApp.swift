@@ -85,6 +85,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///   distributed notification `io.github.vitashka2001.iapconnect.debug.toggleSidebar`.
     private func installDebugHooks() {
         guard ProcessInfo.processInfo.environment["IAPCONNECT_DEBUG_HOOKS"] == "1" else { return }
+        if ProcessInfo.processInfo.environment["IAPCONNECT_DEBUG_APPEARANCE"] == "dark" {
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("io.github.vitashka2001.iapconnect.debug.toggleSidebar"),
             object: nil,
