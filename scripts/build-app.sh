@@ -30,6 +30,11 @@ echo "==> Пакую $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/$EXECUTABLE" "$APP/Contents/MacOS/$EXECUTABLE"
+if [[ "$CONFIG" == "release" ]]; then
+    # Без налагоджувальних і локальних символів: інакше в бінарнику лишаються абсолютні шляхи
+    # до вихідних файлів на машині збірки (зокрема ім'я користувача).
+    strip -S -x "$APP/Contents/MacOS/$EXECUTABLE"
+fi
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" \
     Resources/Info.plist > "$APP/Contents/Info.plist"
 if [[ -f Resources/AppIcon.icns ]]; then

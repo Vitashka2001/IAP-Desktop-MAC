@@ -58,6 +58,9 @@ After an update macOS asks once for access to the saved password in Keychain:
 enter your Mac password and click “Always Allow”.
 TXT
 
+# Розширені атрибути (provenance, quarantine тощо) з машини збірки в образ не потрібні.
+xattr -cr "$STAGING"
+
 echo "==> hdiutil create"
 hdiutil create -volname "IAP Connect $VERSION" -srcfolder "$STAGING" \
     -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG" >/dev/null
