@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:IAP Desktop MAC}",
+            "name": "Debug IAPConnect",
+            "target": "IAPConnect",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug IAPConnect"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:IAP Desktop MAC}",
+            "name": "Release IAPConnect",
+            "target": "IAPConnect",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release IAPConnect"
+        }
+    ]
+}

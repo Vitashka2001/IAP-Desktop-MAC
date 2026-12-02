@@ -1,0 +1,25 @@
+# SwiftPM / збірка
+.build/
+build/
+.swiftpm/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+Package.resolved.orig
+
+# macOS
+.DS_Store
+._*
+
+# Секрети та локальні дані — ніколи не комітити
+*.rdp
+.env
+.env.*
+*.pem
+*.p12
+*.key
+credentials*.json
+application_default_credentials.json
+*service-account*.json
+.claude/settings.local.json

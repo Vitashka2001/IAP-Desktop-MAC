@@ -1,0 +1,124 @@
+# IAP Connect
+
+Нативна macOS-програма для RDP-підключень до Windows-серверів у Google Cloud через
+**Identity-Aware Proxy (TCP forwarding)**: аналог IAP Desktop для Mac.
+
+Програма запускає `gcloud compute start-iap-tunnel` як дочірній процес, автоматично обирає
+вільний локальний порт і відкриває RDP-клієнт (Microsoft Windows App або FreeRDP) на `127.0.0.1:<порт>`.
+
+> Статус: **етап 1 (MVP)**. Див. [дорожню карту](#дорожня-карта).
+
+## Можливості
+
+- Автопошук `gcloud` (`/opt/homebrew/bin`, `/usr/local/bin`, `~/google-cloud-sdk/bin`), шлях можна вказати вручну.
+- Активний акаунт gcloud, вхід через `gcloud auth login`, перемикання між акаунтами.
+- Вибір проєкту (зі списку або ввести ID вручну), список ВМ зі статусом, зоною та ОС.
+- IAP-тунель: вільний порт від 13389, слухає тільки 127.0.0.1. Готовність визначається
+  за stderr gcloud («Listening on port») з резервною TCP-перевіркою і таймаутом.
+- Кілька тунелів до різних ВМ одночасно. Під час виходу з програми (а також на SIGTERM/SIGINT/SIGHUP)
+  усі процеси gcloud завершуються.
+- Запуск **Windows App** через тимчасовий `.rdp` (без пароля, права 0600, видаляється після запуску).
+- Журнал подій з часом.
+
+## Вимоги
+
+- macOS 14 Sonoma або новіша.
+- [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) з Python 3.10+.
+- Роль **IAP-secured Tunnel User** (`roles/iap.tunnelResourceAccessor`) на проєкт або ВМ.
+- Правило файрволу GCP, що пускає `35.235.240.0/20` на TCP 3389.
+- [Windows App](https://apps.apple.com/app/windows-app/id1295203466) від Microsoft (бекенд за замовчуванням).
+- Для збірки: Command Line Tools (`xcode-select --install`) зі Swift 6. Xcode **не** потрібен.
+
+### Встановлення gcloud без Homebrew
+
+```bash
+curl -fsSLO https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-darwin-arm.tar.gz
+tar -xzf google-cloud-cli-darwin-arm.tar.gz -C ~
+~/google-cloud-sdk/install.sh --install-python true --usage-reporting false --path-update true
+```
+
+`--install-python true` ставить сумісний Python (потрібен пароль sudo). Системний Python 3.9 gcloud уже не підтримує.
+
+## Збірка та запуск
+
+```bash
+make test        # тести (Swift Testing)
+make app         # build/IAP Connect.app (release, ad-hoc підпис)
+make run         # debug-збірка + запуск
+make install     # копіює .app в ~/Applications
+```
+
+Або напряму: `swift build`, `swift test`, `scripts/build-app.sh`.
+
+Під час першого запуску ad-hoc підписаної програми macOS може попередити про невідомого розробника:
+відкрийте її через контекстне меню **Відкрити**.
+
+### Діагностика
+
+```bash
+IAPCONNECT_LOG_STDERR=1 "build/IAP Connect.app/Contents/MacOS/IAPConnect"
+```
+
+дублює журнал подій у термінал.
+
+## Використання
+
+1. Запустіть програму. Якщо gcloud не знайдено, вкажіть шлях у **Налаштуваннях** (⌘,).
+2. Внизу бічної панелі натисніть **Увійти**: відкриється браузер для `gcloud auth login`.
+3. Оберіть проєкт у меню (˅) або введіть його ID і натисніть Enter.
+4. Оберіть ВМ і натисніть **Відкрити RDP**. Програма підніме тунель і відкриє Windows App.
+   **Тільки тунель** відкриває тунель без клієнта (наприклад, щоб підключитися вручну до `127.0.0.1:<порт>`).
+5. **Закрити тунель** зупиняє процес gcloud.
+
+## Безпека
+
+- Паролі ніколи не пишуться у файли налаштувань і в `.rdp`. На етапі 2 вони зберігатимуться тільки в macOS Keychain.
+- Налаштування: `~/Library/Application Support/IAPConnect/*.json` (права 0600).
+- Тимчасові `.rdp`: `$TMPDIR/IAPConnect/<uuid>/` (0700/0600). Видаляються через 30 с після запуску, під час виходу та під час наступного старту.
+- Тунель слухає тільки `127.0.0.1`.
+- `authentication level:i:0` у `.rdp`: RDP-клієнт підключається до `127.0.0.1`, тож ім'я в сертифікаті
+  ВМ ніколи не збіглося б. Кінцеву точку вже автентифікує IAP (TLS до Google + IAM).
+
+## Структура
+
+```
+Sources/IAPConnect/
+├── App/        точка входу, AppDelegate (завершення тунелів), AppState
+├── GCloud/     пошук gcloud, запуск процесів, моделі JSON, розбір помилок
+├── Tunnel/     IAPTunnel (процес + стан), TunnelManager, PortAllocator, розбір stderr
+├── RDP/        генерація .rdp, запуск Windows App
+├── Settings/   ConnectionSettings (по ВМ), AppPreferences, JSON-сховище
+├── Logging/    журнал подій
+└── UI/         SwiftUI-представлення
+Tests/IAPConnectTests/   модульні тести + інтеграційні тести тунелю з фейковим gcloud
+scripts/build-app.sh     збірка .app без Xcode
+```
+
+### Примітка для розробки без Xcode
+
+У SDK macOS 27 атрибут `@State` у SwiftUI реалізований як макрос (`SwiftUIMacros`), плагіна якого немає
+в Command Line Tools. Тому в цьому проєкті стан представлень оголошується явно:
+
+```swift
+private let draftState = State(initialValue: "")
+private var draft: String {
+    get { draftState.wrappedValue }
+    nonmutating set { draftState.wrappedValue = newValue }
+}
+// прив'язка: draftState.projectedValue
+```
+
+З тієї ж причини не використовується `#Preview`. `@Observable`, `@Bindable` і `@Environment` працюють як звичайно.
+
+## Дорожня карта
+
+- [x] **Етап 1 — MVP:** gcloud, акаунт, список ВМ, старт/стоп тунелю, `.rdp` і Windows App.
+- [ ] **Етап 2:** налаштування підключення для кожної ВМ + Keychain.
+- [ ] **Етап 3:** бекенд FreeRDP з автологіном.
+- [ ] **Етап 4:** автоперепідключення тунелю, розширений журнал, полірування UI.
+
+Повна специфікація: [SPEC.md](SPEC.md).
+
+---
+
+© 2026 Vitashka2001.
