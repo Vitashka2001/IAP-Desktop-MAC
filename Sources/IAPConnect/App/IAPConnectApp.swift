@@ -15,6 +15,12 @@ struct IAPConnectApp: App {
         }
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .sidebar) {
+                Button(state.isSidebarVisible ? "Сховати бічну панель" : "Показати бічну панель") {
+                    state.toggleSidebar()
+                }
+                .keyboardShortcut("s", modifiers: [.control, .command])
+            }
             CommandMenu("ВМ") {
                 Button("Оновити список") {
                     Task { await state.refreshInstances() }
@@ -68,7 +74,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate()
         }
         TemporaryRDPFile.purgeAll()
+        #if DEBUG
+        installDebugHooks()
+        #endif
     }
+
+    #if DEBUG
+    /// Тільки debug-збірка: керування вікном ззовні для перевірки анімацій.
+    ///   `IAPCONNECT_DEBUG_HOOKS=1 .build/debug/IAPConnect`, потім
+    ///   distributed notification `io.github.vitashka2001.iapconnect.debug.toggleSidebar`.
+    private func installDebugHooks() {
+        guard ProcessInfo.processInfo.environment["IAPCONNECT_DEBUG_HOOKS"] == "1" else { return }
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("io.github.vitashka2001.iapconnect.debug.toggleSidebar"),
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                NSApp.activate(ignoringOtherApps: true)
+                NSApp.windows.first { $0.isVisible }?.makeKeyAndOrderFront(nil)
+                AppState.shared.toggleSidebar()
+            }
+        }
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("io.github.vitashka2001.iapconnect.debug.toggleSidebarSwiftUI"),
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                NSApp.activate(ignoringOtherApps: true)
+                NSApp.windows.first { $0.isVisible }?.makeKeyAndOrderFront(nil)
+                AppState.shared.toggleSidebar()
+            }
+        }
+    }
+    #endif
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let active = AppState.shared.tunnels.activeTunnels

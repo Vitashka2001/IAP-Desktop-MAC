@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import SwiftUI
 
 /// Центральний стан програми: gcloud, акаунт, проєкти, ВМ, тунелі, лог.
 @MainActor
@@ -43,6 +44,14 @@ final class AppState {
     var selectedInstanceID: ComputeInstance.ID?
     /// Рядок пошуку в бічній панелі.
     var instanceFilter = ""
+    /// Видимість бічної панелі.
+    private(set) var isSidebarVisible = true
+
+    func toggleSidebar() {
+        withAnimation(.smooth(duration: 0.28)) {
+            isSidebarVisible.toggle()
+        }
+    }
 
     var filteredInstances: [ComputeInstance] {
         let query = instanceFilter.trimmingCharacters(in: .whitespaces).lowercased()

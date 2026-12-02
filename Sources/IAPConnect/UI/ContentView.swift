@@ -4,22 +4,51 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppState.self) private var state
 
+    // Атрибут @State у SDK macOS 27 — макрос, якого немає в Command Line Tools; див. README.
+    private let sidebarWidthState = State(initialValue: ColumnResizeHandle.savedWidth)
+    private var sidebarWidth: CGFloat { sidebarWidthState.wrappedValue }
+
     var body: some View {
-        NavigationSplitView {
-            SidebarView()
-                .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
-        } detail: {
+        // Власна бічна панель замість NavigationSplitView: на macOS 26+ системна панель при
+        // розгортанні лише зсуває деталі, а потім різко перемальовує їх на нову ширину.
+        // Тут ширину деталей анімує сам SwiftUI — покадрово й плавно.
+        HStack(spacing: 0) {
+            if state.isSidebarVisible {
+                SidebarView()
+                    .frame(width: sidebarWidth)
+                    .background(SidebarMaterial())
+                    .transition(.move(edge: .leading))
+                ColumnResizeHandle(width: sidebarWidthState.projectedValue)
+                    .transition(.move(edge: .leading))
+            }
             DetailWithLog {
                 detailContent
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .clipped()
+        .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Button {
+                    state.toggleSidebar()
+                } label: {
+                    Label("Бічна панель", systemImage: "sidebar.left")
+                }
+                .help(state.isSidebarVisible ? "Сховати бічну панель (⌃⌘S)" : "Показати бічну панель (⌃⌘S)")
+
+                Button {
+                    Task { await state.refreshInstances() }
+                } label: {
+                    Label("Оновити", systemImage: "arrow.clockwise")
+                }
+                .help("Оновити список ВМ (⌘R)")
+                .disabled(!state.gcloudStatus.isReady || state.selectedProjectID.isEmpty || state.isLoadingInstances)
             }
         }
         .onChange(of: state.tunnels.activeTunnels.count, initial: true) { _, count in
             // Кількість активних тунелів — на іконці в Dock.
             NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
         }
-        // Без окремого фону смуги заголовка: інакше над деталями видно світлу смугу з лінією,
-        // яка не збігається з бічною панеллю.
-        .toolbarBackground(.hidden, for: .windowToolbar)
         .sheet(item: credentialsBinding) { request in
             CredentialsSheet(request: request)
                 .environment(state)
@@ -184,5 +213,59 @@ private struct SplitHandle: View {
                 if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
             }
             .help("Перетягніть, щоб змінити висоту журналу; подвійний клік — типова висота")
+    }
+}
+
+/// Напівпрозорий фон бічної панелі, як у системних програм.
+private struct SidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+/// Вертикальний розділювач між бічною панеллю і деталями: перетягування змінює ширину панелі.
+private struct ColumnResizeHandle: View {
+    @Binding var width: CGFloat
+
+    static let range: ClosedRange<CGFloat> = 220...420
+    private static let defaultsKey = "sidebarWidth"
+
+    static var savedWidth: CGFloat {
+        let saved = UserDefaults.standard.double(forKey: defaultsKey)
+        return saved > 0 ? min(max(CGFloat(saved), range.lowerBound), range.upperBound) : 280
+    }
+
+    private let dragStartState = State<CGFloat?>(initialValue: nil)
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(width: 1)
+            .frame(maxHeight: .infinity)
+            .padding(.horizontal, 3)
+            .contentShape(Rectangle())
+            .padding(.horizontal, -3)
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = dragStartState.wrappedValue ?? width
+                        dragStartState.wrappedValue = start
+                        width = min(max(start + value.translation.width, Self.range.lowerBound), Self.range.upperBound)
+                    }
+                    .onEnded { _ in
+                        dragStartState.wrappedValue = nil
+                        UserDefaults.standard.set(Double(width), forKey: Self.defaultsKey)
+                    }
+            )
+            .zIndex(1)
     }
 }

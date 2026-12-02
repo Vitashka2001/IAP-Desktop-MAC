@@ -35,6 +35,8 @@ struct SidebarView: View {
                 }
             }
         }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
         .overlay { listOverlay }
         // Верх і низ — через safeAreaInset, а не VStack навколо List: так NavigationSplitView
         // анімує бічну панель цілком, без «виїжджання» вмісту при розгортанні.
@@ -55,18 +57,7 @@ struct SidebarView: View {
                 AccountFooterView()
                     .padding(10)
             }
-            .background(.bar)
-        }
-        .toolbar {
-            ToolbarItem {
-                Button {
-                    Task { await state.refreshInstances() }
-                } label: {
-                    Label("Оновити", systemImage: "arrow.clockwise")
-                }
-                .help("Оновити список ВМ (⌘R)")
-                .disabled(!state.gcloudStatus.isReady || state.selectedProjectID.isEmpty || state.isLoadingInstances)
-            }
+
         }
     }
 
