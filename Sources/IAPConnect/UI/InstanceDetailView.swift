@@ -5,28 +5,45 @@ struct InstanceDetailView: View {
     @Environment(AppState.self) private var state
     let instance: ComputeInstance
 
+    enum Tab: Hashable { case overview, settings }
+
+    // Атрибут @State у SDK macOS 27 — макрос, якого немає в Command Line Tools; див. README.
+    // Звичайний сегментований перемикач замість TabView: TabView після запуску
+    // іноді пропускав перше натискання на вкладку.
+    private let tabState = State(initialValue: Tab.overview)
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
 
-            TabView {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        TunnelPanel(instance: instance, tunnel: state.tunnel(for: instance))
-                        instanceInfo
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .tabItem { Text("Огляд") }
-
-                ConnectionSettingsView(instance: instance)
-                    .tabItem { Text("Налаштування підключення") }
+            Picker("Розділ", selection: tabState.projectedValue) {
+                Text("Огляд").tag(Tab.overview)
+                Text("Налаштування підключення").tag(Tab.settings)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .frame(maxWidth: .infinity)
+
+            Group {
+                switch tabState.wrappedValue {
+                case .overview:
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            TunnelPanel(instance: instance, tunnel: state.tunnel(for: instance))
+                            instanceInfo
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                case .settings:
+                    ConnectionSettingsView(instance: instance)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 

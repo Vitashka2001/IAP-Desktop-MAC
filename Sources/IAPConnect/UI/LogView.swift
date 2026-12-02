@@ -88,7 +88,9 @@ struct LogView: View {
             }
             .labelsHidden()
             .pickerStyle(.menu)
-            .fixedSize()
+            // Фіксована ширина: з .fixedSize() під час запуску (коли панель ще нульової ширини)
+            // меню іноді стискалося до однієї літери.
+            .frame(width: 210)
 
             let problems = state.log.entries.lazy.filter { $0.level == .error }.count
             if problems > 0 {

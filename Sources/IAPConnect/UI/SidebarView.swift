@@ -35,14 +35,19 @@ struct SidebarView: View {
                 }
             }
         }
-        .searchable(text: $state.instanceFilter, placement: .sidebar, prompt: "Пошук ВМ")
         .overlay { listOverlay }
         // Верх і низ — через safeAreaInset, а не VStack навколо List: так NavigationSplitView
         // анімує бічну панель цілком, без «виїжджання» вмісту при розгортанні.
         .safeAreaInset(edge: .top, spacing: 0) {
-            ProjectSelectorView()
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+            // Власне поле пошуку замість .searchable(placement: .sidebar): системне поле
+            // анімується окремо від панелі й давало ривок при розгортанні (особливо на зовнішньому моніторі).
+            VStack(spacing: 8) {
+                ProjectSelectorView()
+                SidebarSearchField(text: $state.instanceFilter)
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
@@ -291,5 +296,32 @@ extension TunnelState {
         case .failed: return .red
         case .stopped: return .secondary
         }
+    }
+}
+
+/// Поле пошуку ВМ у бічній панелі.
+struct SidebarSearchField: View {
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("Пошук ВМ", text: $text)
+                .textFieldStyle(.plain)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .help("Очистити пошук")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 }

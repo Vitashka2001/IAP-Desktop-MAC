@@ -17,6 +17,9 @@ struct ContentView: View {
             // Кількість активних тунелів — на іконці в Dock.
             NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
         }
+        // Без окремого фону смуги заголовка: інакше над деталями видно світлу смугу з лінією,
+        // яка не збігається з бічною панеллю.
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .sheet(item: credentialsBinding) { request in
             CredentialsSheet(request: request)
                 .environment(state)
