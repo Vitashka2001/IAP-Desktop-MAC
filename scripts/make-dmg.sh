@@ -33,8 +33,8 @@ IAP Connect $VERSION
    • macOS 14: правий клік (Control-клік) на програмі в «Програмах» → «Відкрити» → «Відкрити».
    • Або в Терміналі:  xattr -dr com.apple.quarantine "/Applications/IAP Connect.app"
    Це потрібно лише один раз після кожного встановлення чи оновлення.
-3. Далі програма сама покаже «Початок роботи»: встановити gcloud, увійти в Google,
-   обрати проєкт і RDP-клієнт (Windows App або FreeRDP).
+3. Далі програма сама покаже «Початок роботи»: кнопка «Встановити все потрібне» поставить
+   Google Cloud CLI і FreeRDP, потім увійдіть у Google, оберіть проєкт і збережіть вхід у Windows.
 
 Оновлення: завантажте новий .dmg і замініть програму в «Програмах».
 Після оновлення macOS один раз попросить доступ до збереженого пароля в Keychain:
@@ -50,8 +50,8 @@ ENGLISH
    • macOS 14: right-click (Control-click) the app in Applications → “Open” → “Open”.
    • Or in Terminal:  xattr -dr com.apple.quarantine "/Applications/IAP Connect.app"
    This is needed only once after each install or update.
-3. The app then shows “Get Started”: install gcloud, sign in to Google, choose a project
-   and an RDP client (Windows App or FreeRDP).
+3. The app then shows “Get Started”: “Install Everything Needed” installs Google Cloud CLI
+   and FreeRDP; then sign in to Google, choose a project and save your Windows sign-in.
 
 Updating: download the new .dmg and replace the app in Applications.
 After an update macOS asks once for access to the saved password in Keychain:

@@ -22,7 +22,7 @@
 </p>
 
 IAP Connect запускає `gcloud compute start-iap-tunnel` як дочірній процес, сам обирає вільний локальний
-порт і відкриває RDP-клієнт (Microsoft Windows App або FreeRDP) на `127.0.0.1:<порт>`. ВМ не потрібна
+порт і відкриває RDP-клієнт (FreeRDP або Microsoft Windows App) на `127.0.0.1:<порт>`. ВМ не потрібна
 зовнішня IP-адреса, а відкривати RDP в інтернет не треба: доступ контролюють IAM і IAP.
 
 ## Зміст
@@ -39,8 +39,8 @@ IAP Connect запускає `gcloud compute start-iap-tunnel` як дочірн
 
 ## Можливості
 
-- **Початок роботи** — покроковий чекліст при першому запуску: gcloud, вхід у Google, проєкт, RDP-клієнт.
-  Виконані кроки позначаються самі. Також доступний із меню **Довідка → Початок роботи**.
+- **Початок роботи** при першому запуску: ставить gcloud і FreeRDP **однією кнопкою** (за потреби й Homebrew),
+  веде через вхід у Google і вибір проєкту та зберігає вхід у Windows. Виконані кроки позначаються самі.
 - Автопошук `gcloud` (`/opt/homebrew/bin`, `/usr/local/bin`, `~/google-cloud-sdk/bin`) або власний шлях.
 - Вхід через `gcloud auth login`, перемикання між акаунтами, **попередження про прострочений вхід**
   (банер «Увійти знову», підстрибування іконки в Dock).
@@ -48,9 +48,9 @@ IAP Connect запускає `gcloud compute start-iap-tunnel` як дочірн
 - IAP-тунель тільки на `127.0.0.1`, вільний порт від 13389, **автоперепідключення** (1, 2, 5, 10 с…,
   до 30 спроб поспіль), кілька тунелів до різних ВМ одночасно, лічильник на іконці в Dock.
 - Два RDP-клієнти:
-  - **Windows App** від Microsoft — через тимчасовий `.rdp` (без пароля, видаляється за 30 с);
-  - **FreeRDP** (`sdl-freerdp`) — зі справжнім автовходом: пароль із Keychain передається через stdin,
-    у `ps` його не видно. Якщо пароля немає або сервер його відхилив — власне вікно входу.
+  - **FreeRDP** (`sdl-freerdp`, рекомендовано) — зі справжнім автовходом: пароль із Keychain передається через stdin,
+    у `ps` його не видно. Якщо пароля немає або сервер його відхилив — власне вікно входу;
+  - **Windows App** від Microsoft — через тимчасовий `.rdp` (без пароля, видаляється за 30 с).
 - Налаштування для кожної ВМ: облікові дані, роздільність, глибина кольору, звук, мікрофон, буфер обміну,
   папка, принтери, NLA тощо. Паролі — тільки в macOS Keychain.
 - **Відкрити RDP** ⇄ **Закрити RDP**: закриває і тунель, і клієнт. Закрили вікно RDP самі — тунель теж закриється.
@@ -60,40 +60,13 @@ IAP Connect запускає `gcloud compute start-iap-tunnel` як дочірн
 
 ## Початок роботи
 
-<p align="center">
-  <img src="docs/images/start_uk.png" width="720" alt="Екран «Початок роботи»">
-</p>
+Потрібні Mac з macOS 14 або новішою та акаунт Google, якому
+[дали доступ до проєкту](#що-має-налаштувати-адміністратор-gcp). Усе інше програма допоможе встановити.
 
-### 1. Що потрібно
+### 1. Встановіть IAP Connect
 
-| | Навіщо | Як встановити |
-|---|---|---|
-| macOS 14 Sonoma або новіша | | |
-| Command Line Tools зі Swift 6 | лише для збірки з коду (Xcode **не** потрібен) | `xcode-select --install` |
-| [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) | вхід, список ВМ, тунелі | `brew install --cask gcloud-cli` |
-| RDP-клієнт: [Windows App](https://apps.apple.com/app/windows-app/id1295203466) **або** FreeRDP | саме підключення | App Store / `brew install freerdp` |
-
-<details>
-<summary>gcloud без Homebrew</summary>
-
-```bash
-curl -fsSLO https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-darwin-arm.tar.gz
-tar -xzf google-cloud-cli-darwin-arm.tar.gz -C ~
-~/google-cloud-sdk/install.sh --install-python true --usage-reporting false --path-update true
-```
-
-`--install-python true` ставить сумісний Python (gcloud потребує 3.10+; системний Python 3.9 не підходить).
-Для Intel-Mac замініть `darwin-arm` на `darwin-x86_64`.
-</details>
-
-### 2. Встановлення
-
-Два способи: готовий `.dmg` (простіше, але з дозволом Gatekeeper) або збірка з коду.
-
-#### Варіант А: готовий `.dmg`
-
-1. Завантажте `IAP-Connect-<версія>.dmg` зі сторінки [Releases](https://github.com/Vitashka2001/IAP-Desktop-MAC/releases)
-   (поки репозиторій приватний, потрібен доступ до нього) або отримайте файл від колеги.
+1. Завантажте `IAP-Connect-<версія>.dmg` зі сторінки
+   [**Releases**](https://github.com/Vitashka2001/IAP-Desktop-MAC/releases/latest).
 2. Відкрийте `.dmg` і перетягніть **IAP Connect** на ярлик **Applications**.
 3. **Дозвольте перший запуск.** Програма не підписана сертифікатом Apple Developer і не нотаризована,
    тому macOS її спершу заблокує з повідомленням, що не може перевірити розробника. Це очікувано:
@@ -105,12 +78,6 @@ tar -xzf google-cloud-cli-darwin-arm.tar.gz -C ~
    | будь-яка, через Термінал | `xattr -dr com.apple.quarantine "/Applications/IAP Connect.app"` |
 
    Дозвіл потрібен один раз після кожного встановлення чи оновлення.
-4. Під час першого входу FreeRDP macOS спитає доступ до Keychain — введіть **пароль від Mac** і натисніть
-   **Дозволяти завжди**. Після кожного оновлення цей запит з'явиться ще раз.
-
-Образ універсальний: працює на Apple Silicon та Intel. gcloud і RDP-клієнт однаково треба встановити
-(див. таблицю вище — «Початок роботи» підкаже). Оновлення: завантажте новий `.dmg` і замініть програму.
-Інструкція є й усередині образу: «Як встановити — How to install.txt».
 
 <details>
 <summary>Навіщо ці дозволи і чи безпечно це</summary>
@@ -121,7 +88,81 @@ macOS (Gatekeeper) без зайвих запитань відкриває ли�
 код відкритий, а `.dmg` збирається командою `make dmg` з цього репозиторію.
 </details>
 
-#### Варіант Б: збірка з коду
+### 2. Встановіть решту однією кнопкою
+
+Під час першого запуску відкриється екран **Початок роботи**. Натисніть **Встановити все потрібне**:
+
+<p align="center">
+  <img src="docs/images/start_uk.png" width="760" alt="«Початок роботи»: кнопка «Встановити все потрібне»">
+</p>
+
+- **Google Cloud CLI** — офіційна утиліта Google: вхід, список ВМ, тунелі.
+- **FreeRDP** — рекомендований RDP-клієнт: сам входить у Windows зі збереженим паролем.
+- **Windows App** від Microsoft — необов'язкова альтернатива з App Store; пароль у ній доведеться вводити самому.
+
+Хід встановлення видно тут же, його можна скасувати. Якщо щось піде не так, програма пояснить причину
+й запропонує спробувати ще раз.
+
+<p align="center">
+  <img src="docs/images/install_uk.png" width="760" alt="Хід встановлення">
+</p>
+
+> **Немає [Homebrew](https://brew.sh)?** Програми ставляться через нього. На Apple Silicon IAP Connect завантажить
+> офіційний `Homebrew.pkg`, перевірить його підпис і відкриє інсталятор; на Intel — відкриє офіційний скрипт
+> у Терміналі. Пройдіть інсталятор (потрібен пароль адміністратора Mac), далі все продовжиться само.
+
+### 3. Увійдіть у Google й оберіть проєкт
+
+1. Натисніть **Увійти через браузер** і увійдіть акаунтом, якому видано доступ до проєкту з ВМ.
+2. Оберіть проєкт зі списку або введіть його ID, як у Google Cloud Console.
+
+### 4. Збережіть вхід у Windows
+
+Оберіть ВМ, введіть логін і пароль Windows та натисніть **Зберегти й відкрити RDP**. Пароль зберігається лише
+в Keychain цього Mac, і надалі FreeRDP входитиме сам.
+
+<p align="center">
+  <img src="docs/images/login_uk.png" width="760" alt="Збереження входу у Windows">
+</p>
+
+- Не знаєте пароля? У Google Cloud Console відкрийте ВМ і натисніть **Set Windows password**.
+- Крок можна пропустити (**Перейти до ВМ**) — тоді IAP Connect запитає пароль під час підключення.
+- Коли macOS уперше спитає доступ до Keychain, введіть **пароль від Mac** і натисніть **Дозволяти завжди**.
+  Після кожного оновлення програми цей запит з'явиться ще раз.
+
+### 5. Підключайтеся
+
+Далі досить обрати ВМ ліворуч і натиснути **Відкрити RDP** (⌘↩). Повернутися до кроків можна кнопкою
+**Початок роботи** внизу бічної панелі. Поруч — версія програми: натисніть її, щоб побачити, що змінилося.
+
+**Оновлення:** завантажте новий `.dmg` і замініть програму в «Програмах».
+
+### Інші способи
+
+<details>
+<summary>Встановити gcloud і FreeRDP вручну</summary>
+
+```bash
+brew install --cask gcloud-cli
+brew install freerdp
+```
+
+gcloud без Homebrew:
+
+```bash
+curl -fsSLO https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-darwin-arm.tar.gz
+tar -xzf google-cloud-cli-darwin-arm.tar.gz -C ~
+~/google-cloud-sdk/install.sh --install-python true --usage-reporting false --path-update true
+```
+
+`--install-python true` ставить сумісний Python (gcloud потребує 3.10+; системний Python 3.9 не підходить).
+Для Intel-Mac замініть `darwin-arm` на `darwin-x86_64`.
+</details>
+
+<details>
+<summary>Зібрати IAP Connect з коду</summary>
+
+Потрібні Command Line Tools зі Swift 6 (`xcode-select --install`), Xcode **не** потрібен.
 
 ```bash
 git clone https://github.com/Vitashka2001/IAP-Desktop-MAC.git
@@ -134,19 +175,7 @@ open /Applications/"IAP Connect.app"
 Програма зібрана на вашому Mac, тож Gatekeeper її не блокує (вона не завантажена з інтернету).
 Про `make signing` — у розділі [Розробка](#підпис-і-доступ-до-keychain).
 `make dmg` збирає `build/IAP-Connect-<версія>.dmg` для колег.
-
-### 3. Перший запуск
-
-Програма покаже екран **Початок роботи**:
-
-1. **Google Cloud CLI** — позначиться сам, якщо gcloud знайдено. Ні — команда для встановлення,
-   кнопки «Вказати шлях…» і «Перевірити знову».
-2. **Вхід у Google** — «Увійти через браузер» запускає `gcloud auth login`. Увійдіть акаунтом, якому
-   видано доступ до проєкту з ВМ.
-3. **Проєкт** — оберіть зі списку або введіть ID (як у Google Cloud Console) у полі вгорі бічної панелі.
-4. **RDP-клієнт** — позначиться, якщо встановлено Windows App або FreeRDP.
-
-Далі оберіть ВМ ліворуч і натисніть **Відкрити RDP** (⌘↩).
+</details>
 
 ## Що має налаштувати адміністратор GCP
 
@@ -227,8 +256,9 @@ gcloud compute firewall-rules create allow-rdp-from-iap --project="$PROJECT" \
 | Тунель: `4033: not authorized` | Немає ролі `roles/iap.tunnelResourceAccessor`. |
 | Тунель: `4003: failed to connect to backend` | ВМ вимкнена або файрвол не пускає `35.235.240.0/20` на 3389. |
 | Список ВМ: `Required 'compute.instances.list' permission` | Немає ролі `roles/compute.viewer` або хибний ID проєкту. |
-| «Не вдалося перевірити розробника» / «IAP Connect заблоковано» | Програма з `.dmg` не нотаризована — див. [Варіант А](#варіант-а-готовий-dmg), крок 3. |
+| «Не вдалося перевірити розробника» / «IAP Connect заблоковано» | Програма з `.dmg` не нотаризована — див. [Встановіть IAP Connect](#1-встановіть-iap-connect), пункт 3. |
 | Після оновлення програми macOS питає доступ до Keychain | Підпис змінився — натисніть **Завжди дозволяти** один раз. |
+| Кнопка «Встановити» завершується помилкою | **Скопіювати вивід** дає повний вивід brew; ті самі команди є у «Встановити вручну». |
 | Windows App просить пароль | macOS не дозволяє передати пароль через `.rdp`. Для автовходу оберіть FreeRDP. |
 
 Детальний журнал: фільтр **Усе (з виводом gcloud)** у журналі подій, або
@@ -250,6 +280,7 @@ make dmg           # build/IAP-Connect-<версія>.dmg: Apple Silicon + Intel
 ```
 Sources/IAPConnect/
 ├── App/        точка входу, AppDelegate (завершення тунелів), AppState, мова, демо-режим
+├── Setup/      встановлення gcloud і FreeRDP через Homebrew, інсталятор Homebrew
 ├── GCloud/     пошук gcloud, запуск процесів, моделі JSON, розбір помилок
 ├── Tunnel/     IAPTunnel (процес + стан), TunnelManager, PortAllocator, розбір stderr
 ├── RDP/        генерація .rdp і запуск Windows App; аргументи, пошук і сесії FreeRDP
@@ -290,14 +321,14 @@ private var draft: String {
 
 Рядки в коді — українською в `String(localized: "…")`; український текст і є ключем. Переклади —
 у `Resources/en.lproj/Localizable.strings`. Інтерполяції: `String` → `%@`, `Int` → `%lld`,
-`UInt16` → `%u`, `Int32` → `%d`. `LocalizationTests` перевіряє, що переклад є і специфікатори збігаються.
+`Int32` → `%d`. Порти передавайте як `String(port)`, інакше з'явиться роздільник тисяч («13 389»). `LocalizationTests` перевіряє, що переклад є і специфікатори збігаються.
 Перевірити англійську: `"build/IAP Connect.app/Contents/MacOS/IAPConnect" -AppleLanguages "(en)"`.
 
 ### Debug-збірка
 
 | Змінна середовища | Дія |
 |---|---|
-| `IAPCONNECT_DEBUG_GCLOUD=/шлях/до/gcloud` | демо-режим: інший gcloud, справжні налаштування не чіпаються |
+| `IAPCONNECT_DEBUG_GCLOUD=/шлях/до/gcloud` | демо-режим: інший gcloud; справжні налаштування й Keychain не чіпаються (решта змінних — у `DemoMode.swift`) |
 | `IAPCONNECT_DEBUG_APPEARANCE=dark` | темна тема |
 | `IAPCONNECT_DEBUG_FORCE_HOVER=1` | показати всі ефекти наведення |
 | `IAPCONNECT_DEBUG_HOOKS=1` | керування через distributed notifications (див. `IAPConnectApp.swift`) |

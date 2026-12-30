@@ -296,8 +296,8 @@ struct FreeRDPStatusView: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        if let url = state.freeRDPExecutable {
-            Label(url.path, systemImage: "checkmark.circle")
+        if let path = state.shownFreeRDPPath {
+            Label(path, systemImage: "checkmark.circle")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
@@ -305,16 +305,9 @@ struct FreeRDPStatusView: View {
             HStack {
                 Label(String(localized: "FreeRDP не встановлено"), systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
-                Text(FreeRDPLocator.installHint)
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
                 Spacer()
-                Button(String(localized: "Скопіювати команду")) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(FreeRDPLocator.installHint, forType: .string)
-                }
-                .controlSize(.small)
-                .hoverLift()
+                InstallButton(component: .freeRDP)
+                    .controlSize(.small)
             }
             .font(.caption)
         }

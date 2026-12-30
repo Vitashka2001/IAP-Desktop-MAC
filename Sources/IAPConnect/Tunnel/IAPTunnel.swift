@@ -148,7 +148,7 @@ final class IAPTunnel: Identifiable {
         reconnectAttempt = 0
         connectedAt = nil
         if state != .stopped {
-            log.info(String(localized: "[\(key.name)] Закриваю тунель (порт \(localPort))"))
+            log.info(String(localized: "[\(key.name)] Закриваю тунель (порт \(String(localPort)))"))
         }
         state = .stopped
         terminateProcess()
@@ -188,7 +188,7 @@ final class IAPTunnel: Identifiable {
                 fail(TunnelError.noFreePort.localizedDescription)
                 return
             }
-            log.warning(String(localized: "[\(key.name)] Порт \(localPort) зайнятий, використовую \(newPort)"))
+            log.warning(String(localized: "[\(key.name)] Порт \(String(localPort)) зайнятий, використовую \(String(newPort))"))
             localPort = newPort
         }
 
@@ -318,9 +318,9 @@ final class IAPTunnel: Identifiable {
         state = .connected
         connectedAt = Date()
         if reconnectAttempt > 0 {
-            log.success(String(localized: "[\(key.name)] Тунель відновлено: 127.0.0.1:\(localPort) (спроба \(reconnectAttempt))"))
+            log.success(String(localized: "[\(key.name)] Тунель відновлено: 127.0.0.1:\(String(localPort)) (спроба \(reconnectAttempt))"))
         } else {
-            log.success(String(localized: "[\(key.name)] Тунель готовий: 127.0.0.1:\(localPort) → \(key.name):\(remotePort) (\(source))"))
+            log.success(String(localized: "[\(key.name)] Тунель готовий: 127.0.0.1:\(String(localPort)) → \(key.name):\(String(remotePort)) (\(source))"))
         }
         reconnectAttempt = 0
     }

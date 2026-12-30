@@ -21,6 +21,28 @@ struct KeychainStore: Sendable {
     static let `default` = KeychainStore(service: "io.github.vitashka2001.iapconnect.rdp")
 
     let service: String
+    /// Демо-режим: паролі лише в пам'яті, справжній Keychain не чіпаємо.
+    private var memory: MemoryStorage?
+
+    init(service: String) {
+        self.service = service
+    }
+
+    static func inMemory() -> KeychainStore {
+        var store = KeychainStore(service: "demo")
+        store.memory = MemoryStorage()
+        return store
+    }
+
+    private final class MemoryStorage: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String: String] = [:]
+
+        subscript(account: String) -> String? {
+            get { lock.withLock { items[account] } }
+            set { lock.withLock { items[account] = newValue } }
+        }
+    }
 
     static func account(project: String, instance: String, username: String) -> String {
         "\(project)/\(instance)/\(username)"
@@ -35,6 +57,10 @@ struct KeychainStore: Sendable {
     }
 
     func setPassword(_ password: String, account: String, label: String? = nil) throws {
+        if let memory {
+            memory[account] = password
+            return
+        }
         let data = Data(password.utf8)
         let query = baseQuery(account: account)
         let updateStatus = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
@@ -55,6 +81,7 @@ struct KeychainStore: Sendable {
 
     /// Читання пароля. macOS може показати запит доступу до Keychain (наприклад, після перезбирання програми).
     func password(account: String) throws -> String? {
+        if let memory { return memory[account] }
         var query = baseQuery(account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -76,6 +103,7 @@ struct KeychainStore: Sendable {
 
     /// Перевірка наявності без читання секрету (не викликає запит доступу).
     func hasPassword(account: String) -> Bool {
+        if let memory { return memory[account] != nil }
         var query = baseQuery(account: account)
         query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -83,6 +111,10 @@ struct KeychainStore: Sendable {
     }
 
     func deletePassword(account: String) throws {
+        if let memory {
+            memory[account] = nil
+            return
+        }
         let status = SecItemDelete(baseQuery(account: account) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainError.unexpectedStatus(status)

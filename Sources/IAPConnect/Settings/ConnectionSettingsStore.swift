@@ -32,8 +32,12 @@ final class ConnectionSettingsStore {
         "\(project)/\(instance)"
     }
 
-    func settings(project: String, instance: String) -> ConnectionSettings {
-        contents.instances[Self.key(project: project, instance: instance)] ?? ConnectionSettings()
+    func settings(
+        project: String,
+        instance: String,
+        default fallback: ConnectionSettings = ConnectionSettings()
+    ) -> ConnectionSettings {
+        contents.instances[Self.key(project: project, instance: instance)] ?? fallback
     }
 
     func hasCustomSettings(project: String, instance: String) -> Bool {

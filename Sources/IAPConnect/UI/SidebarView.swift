@@ -60,8 +60,10 @@ struct SidebarView: View {
                 Divider()
                 AccountFooterView()
                     .padding(10)
+                AppVersionBar()
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 7)
             }
-
         }
     }
 
@@ -109,7 +111,7 @@ struct InstanceRow: View {
             if let tunnel, tunnel.state.isActive {
                 Image(systemName: tunnel.state != .connected ? "ellipsis" : (rdpOpen ? "play.display" : "link"))
                     .foregroundStyle(tunnel.state.color)
-                    .help(rdpOpen ? String(localized: "RDP відкрито · порт \(tunnel.localPort)") : String(localized: "\(tunnel.state.title) · порт \(tunnel.localPort)"))
+                    .help(rdpOpen ? String(localized: "RDP відкрито · порт \(String(tunnel.localPort))") : String(localized: "\(tunnel.state.title) · порт \(String(tunnel.localPort))"))
             }
         }
         .padding(.vertical, 2)
@@ -129,7 +131,7 @@ struct ActiveTunnelRow: View {
                 .frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 1) {
                 Text(tunnel.key.name).lineLimit(1)
-                Text(showProject ? "\(tunnel.key.project) · :\(tunnel.localPort)" : "127.0.0.1:\(tunnel.localPort)")
+                Text(verbatim: showProject ? "\(tunnel.key.project) · :\(tunnel.localPort)" : "127.0.0.1:\(tunnel.localPort)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -205,6 +207,38 @@ struct ProjectSelectorView: View {
         }
         .onAppear { draft = state.selectedProjectID }
         .onChange(of: state.selectedProjectID) { _, newValue in draft = newValue }
+    }
+}
+
+/// Версія програми (відкриває опис змін) і швидкий доступ до «Початку роботи».
+struct AppVersionBar: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button {
+                NSWorkspace.shared.open(AppState.releaseNotesURL)
+            } label: {
+                Text(String(localized: "Версія \(AppState.appVersion)"))
+            }
+            .buttonStyle(.plain)
+            .hoverHighlight()
+            .help(String(localized: "Що нового в цій версії (відкриється GitHub)"))
+
+            Spacer(minLength: 4)
+
+            Button {
+                openWindow(id: GetStartedMenuItem.windowID)
+            } label: {
+                Label(String(localized: "Початок роботи"), systemImage: "questionmark.circle")
+                    .labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.plain)
+            .hoverHighlight()
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
     }
 }
 

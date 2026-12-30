@@ -129,6 +129,9 @@ enum FreeRDPLocator {
 
     static func locate(customPath: String?) -> URL? {
         let fm = FileManager.default
+        if let demo = DemoMode.freeRDPPath {
+            return fm.isExecutableFile(atPath: demo) ? URL(fileURLWithPath: demo) : nil
+        }
         if let custom = customPath?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
             let expanded = (custom as NSString).expandingTildeInPath
             return fm.isExecutableFile(atPath: expanded) ? URL(fileURLWithPath: expanded) : nil

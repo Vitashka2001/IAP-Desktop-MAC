@@ -56,7 +56,7 @@ enum WindowsAppLauncher {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
     }
 
-    static var isInstalled: Bool { applicationURL != nil }
+    static var isInstalled: Bool { !DemoMode.hidesWindowsApp && applicationURL != nil }
 
     static func launch(host: String, port: UInt16, settings: ConnectionSettings, connectionName: String) async throws {
         guard let appURL = applicationURL else { throw RDPLaunchError.windowsAppNotInstalled }

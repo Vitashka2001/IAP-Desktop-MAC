@@ -7,11 +7,26 @@ struct AppPreferences: Codable, Equatable, Sendable {
     var lastProjectID: String?
     /// Шлях до sdl-freerdp / xfreerdp, вказаний вручну. `nil` — автопошук.
     var freeRDPPath: String?
+    /// «Початок роботи» пройдено (або пропущено). `nil` — налаштування з версій до 0.8.
+    var onboardingFinished: Bool?
 
-    init(gcloudPath: String? = nil, lastProjectID: String? = nil, freeRDPPath: String? = nil) {
+    init(
+        gcloudPath: String? = nil,
+        lastProjectID: String? = nil,
+        freeRDPPath: String? = nil,
+        onboardingFinished: Bool? = nil
+    ) {
         self.gcloudPath = gcloudPath
         self.lastProjectID = lastProjectID
         self.freeRDPPath = freeRDPPath
+        self.onboardingFinished = onboardingFinished
+    }
+
+    /// Чи показувати «Початок роботи»: новим користувачам — так, тим, хто вже користувався
+    /// програмою до появи цього прапорця, — ні.
+    func needsOnboarding(hasSavedConnections: Bool) -> Bool {
+        if let onboardingFinished { return !onboardingFinished }
+        return (lastProjectID ?? "").isEmpty && !hasSavedConnections
     }
 }
 

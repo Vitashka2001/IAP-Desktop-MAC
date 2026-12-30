@@ -77,7 +77,7 @@ struct IAPConnectApp: App {
 }
 
 /// Пункт меню «Довідка → Початок роботи».
-private struct GetStartedMenuItem: View {
+struct GetStartedMenuItem: View {
     static let windowID = "getStarted"
     @Environment(\.openWindow) private var openWindow
 
@@ -125,6 +125,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.activate(ignoringOtherApps: true)
                 NSApp.windows.first { $0.isVisible }?.makeKeyAndOrderFront(nil)
                 AppState.shared.toggleSidebar()
+            }
+        }
+        // Кнопки «Початку роботи» в демо-режимі: installMissing, saveLogin, openRDP тощо.
+        let setupActions: [String: @MainActor @Sendable (AppState) -> Void] = [
+            "installMissing": { $0.install($0.missingComponents) },
+            "cancelInstall": { $0.installer.cancel() },
+            "retryInstall": { $0.installer.retry() },
+            "saveLogin": { state in
+                guard let instance = state.defaultInstance else { return }
+                state.saveLogin(username: "Administrator", password: "demo", domain: "", for: instance)
+            },
+            "openRDP": { state in
+                guard let instance = state.defaultInstance else { return }
+                Task { await state.openRDP(for: instance) }
+            },
+            "finishOnboarding": { $0.finishOnboarding() },
+            "activate": { _ in
+                NSApp.activate(ignoringOtherApps: true)
+                NSApp.windows.first { $0.isVisible }?.makeKeyAndOrderFront(nil)
+            },
+        ]
+        for (name, action) in setupActions where DemoMode.isActive {
+            DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name("io.github.vitashka2001.iapconnect.debug.\(name)"),
+                object: nil,
+                queue: .main
+            ) { _ in
+                MainActor.assumeIsolated { action(AppState.shared) }
             }
         }
         DistributedNotificationCenter.default().addObserver(

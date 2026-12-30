@@ -6,6 +6,9 @@ import SwiftUI
 struct GetStartedView: View {
     @Environment(AppState.self) private var state
 
+    // Атрибут @State у SDK macOS 27 — макрос, якого немає в Command Line Tools; див. README.
+    private let projectIDState = State(initialValue: "")
+
     static let gcloudInstallURL = URL(string: "https://cloud.google.com/sdk/docs/install")!
     static let windowsAppURL = URL(string: "macappstore://apps.apple.com/app/id1295203466")!
     static let iapDocsURL = URL(string: "https://cloud.google.com/iap/docs/using-tcp-forwarding")!
@@ -13,27 +16,42 @@ struct GetStartedView: View {
     var body: some View {
         // Перечитати стан Windows App / FreeRDP після повернення в програму.
         let _ = state.environmentRevision
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                header
-                StepCard(number: 1, title: String(localized: "Встановіть Google Cloud CLI"), status: gcloudStatus) {
-                    gcloudStep
+        ScrollViewReader { scroll in
+            ScrollView { steps }
+                .onChange(of: loginStatus) { _, status in
+                    // Попередні кроки готові — показати форму входу, навіть якщо вікно невисоке.
+                    guard status == .active else { return }
+                    withAnimation { scroll.scrollTo(Self.loginStepID, anchor: .bottom) }
                 }
-                StepCard(number: 2, title: String(localized: "Увійдіть в акаунт Google"), status: accountStatus) {
-                    accountStep
-                }
-                StepCard(number: 3, title: String(localized: "Оберіть проєкт Google Cloud"), status: projectStatus) {
-                    projectStep
-                }
-                StepCard(number: 4, title: String(localized: "Встановіть RDP-клієнт"), status: rdpStatus) {
-                    rdpStep
-                }
-                requirements
-            }
-            .padding(28)
-            .frame(maxWidth: 700, alignment: .leading)
-            .frame(maxWidth: .infinity)
         }
+    }
+
+    private static let loginStepID = "login"
+
+    private var steps: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            StepCard(number: 1, title: String(localized: "Встановіть потрібні програми"), status: softwareStatus) {
+                SoftwareStep()
+            }
+            StepCard(number: 2, title: String(localized: "Увійдіть в акаунт Google"), status: accountStatus) {
+                accountStep
+            }
+            StepCard(number: 3, title: String(localized: "Оберіть проєкт Google Cloud"), status: projectStatus) {
+                projectStep
+            }
+            StepCard(number: 4, title: String(localized: "Збережіть вхід у Windows"), status: loginStatus) {
+                WindowsLoginStep()
+            }
+            .id(Self.loginStepID)
+            if state.isOnboarding, projectStatus == .done {
+                finishRow
+            }
+            requirements
+        }
+        .padding(28)
+        .frame(maxWidth: 700, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Заголовок
@@ -42,7 +60,11 @@ struct GetStartedView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(String(localized: "Початок роботи"))
                 .font(.largeTitle.bold())
-            if state.isSetupComplete {
+            if state.isSetupComplete, loginStatus == .active, state.freeRDPExecutable != nil {
+                Text(String(localized: "Майже готово: збережіть логін і пароль Windows, щоб підключатися одним натисканням."))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if state.isSetupComplete {
                 Label(String(localized: "Усе готово. Оберіть ВМ ліворуч і натисніть «Відкрити RDP»."), systemImage: "checkmark.seal.fill")
                     .foregroundStyle(.green)
                     .font(.headline)
@@ -55,46 +77,25 @@ struct GetStartedView: View {
         .padding(.bottom, 6)
     }
 
-    // MARK: - 1. gcloud
-
-    private var gcloudStatus: StepStatus {
-        switch state.gcloudStatus {
-        case .ready: return .done
-        case .unknown, .searching: return .active
-        case .notFound: return .active
-        case .invalidCustomPath, .broken: return .problem
+    private var finishRow: some View {
+        HStack {
+            StepNote(String(localized: "Повернутися сюди можна кнопкою «Початок роботи» внизу бічної панелі."))
+            Spacer()
+            Button(String(localized: "Перейти до ВМ")) { state.finishOnboarding() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .hoverLift()
         }
     }
 
-    @ViewBuilder
-    private var gcloudStep: some View {
+    // MARK: - 1. Програми
+
+    private var softwareStatus: StepStatus {
+        if case .failed = state.installer.phase { return .problem }
         switch state.gcloudStatus {
-        case .ready(let path, let version):
-            StepNote("gcloud \(version) · \(path)")
-        case .unknown, .searching:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(String(localized: "Шукаю gcloud…")).foregroundStyle(.secondary)
-            }
-        case .notFound, .invalidCustomPath, .broken:
-            if case .invalidCustomPath(let path) = state.gcloudStatus {
-                ProblemText(String(localized: "За вказаним у Налаштуваннях шляхом немає виконуваного gcloud:\n\(path)"))
-            } else if case .broken(_, let message) = state.gcloudStatus {
-                ProblemText(message)
-            }
-            StepText(String(localized: "Google Cloud CLI (gcloud) — офіційна утиліта Google. Через неї IAP Connect входить в акаунт, отримує список ВМ і відкриває тунелі. Найпростіше встановити через Homebrew:"))
-            CommandBox(command: "brew install --cask gcloud-cli")
-            StepNote(String(localized: "Без Homebrew — інсталятор із сайту Google. IAP Connect шукає gcloud у /opt/homebrew/bin, /usr/local/bin і ~/google-cloud-sdk/bin."))
-            HStack {
-                Button(String(localized: "Інструкція Google…")) { NSWorkspace.shared.open(Self.gcloudInstallURL) }
-                    .hoverLift()
-                SettingsLink { Text(String(localized: "Вказати шлях…")) }
-                    .hoverLift()
-                Spacer()
-                Button(String(localized: "Перевірити знову")) { Task { await state.reloadGCloud() } }
-                    .keyboardShortcut(.defaultAction)
-                    .hoverLift()
-            }
+        case .invalidCustomPath, .broken: return .problem
+        case .ready: return state.hasRDPClient ? .done : .active
+        default: return .active
         }
     }
 
@@ -159,52 +160,42 @@ struct GetStartedView: View {
         } else if !state.selectedProjectID.isEmpty {
             StepNote(String(localized: "\(state.selectedProjectID) · ВМ: \(state.instances.count)"))
         } else {
-            StepText(String(localized: "Оберіть проєкт у полі вгорі бічної панелі або введіть його ID — так, як він записаний у Google Cloud Console (наприклад, my-project-123456)."))
+            StepText(String(localized: "Оберіть проєкт зі списку або введіть його ID — так, як він записаний у Google Cloud Console (наприклад, my-project-123456)."))
             projectPicker
         }
     }
 
-    @ViewBuilder
     private var projectPicker: some View {
-        if !state.projects.isEmpty {
-            Menu(String(localized: "Обрати проєкт")) {
-                ForEach(state.projects) { project in
-                    Button(project.displayName) {
-                        Task { await state.selectProject(project.projectId) }
+        HStack(spacing: 10) {
+            if !state.projects.isEmpty {
+                Menu(String(localized: "Обрати проєкт")) {
+                    ForEach(state.projects) { project in
+                        Button(project.displayName) {
+                            Task { await state.selectProject(project.projectId) }
+                        }
                     }
                 }
+                .fixedSize()
             }
-            .fixedSize()
+            TextField(String(localized: "ID проєкту"), text: projectIDState.projectedValue, prompt: Text(String(localized: "ID проєкту")))
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(selectTypedProject)
+            Button(String(localized: "Обрати"), action: selectTypedProject)
+                .disabled(projectIDState.wrappedValue.trimmingCharacters(in: .whitespaces).isEmpty)
+                .hoverLift()
         }
     }
 
-    // MARK: - 4. RDP-клієнт
-
-    private var rdpStatus: StepStatus {
-        state.hasRDPClient ? .done : .active
+    private func selectTypedProject() {
+        let id = projectIDState.wrappedValue
+        Task { await state.selectProject(id) }
     }
 
-    @ViewBuilder
-    private var rdpStep: some View {
-        if state.hasRDPClient {
-            VStack(alignment: .leading, spacing: 2) {
-                if WindowsAppLauncher.isInstalled {
-                    StepNote(String(localized: "Windows App встановлено"))
-                }
-                if let freeRDP = state.freeRDPExecutable {
-                    StepNote("FreeRDP · \(freeRDP.path)")
-                }
-            }
-            StepNote(String(localized: "Клієнт для кожної ВМ обирається у вкладці «Налаштування підключення»."))
-        } else {
-            StepText(String(localized: "Потрібен один із двох клієнтів. Windows App від Microsoft — найпростіший варіант. FreeRDP вміє входити автоматично з паролем, збереженим у Keychain."))
-            HStack {
-                Button(String(localized: "Windows App в App Store…")) { NSWorkspace.shared.open(Self.windowsAppURL) }
-                    .hoverLift()
-                Spacer()
-            }
-            CommandBox(command: FreeRDPLocator.installHint)
-        }
+    // MARK: - 4. Вхід у Windows
+
+    private var loginStatus: StepStatus {
+        guard projectStatus == .done, !state.instances.isEmpty else { return .locked }
+        return state.instances.contains(where: state.hasSavedLogin) ? .done : .active
     }
 
     // MARK: - Вимоги до GCP
@@ -303,7 +294,7 @@ private struct StepCard<Content: View>: View {
     }
 }
 
-private struct StepText: View {
+struct StepText: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
@@ -311,7 +302,7 @@ private struct StepText: View {
     }
 }
 
-private struct StepNote: View {
+struct StepNote: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
@@ -323,7 +314,7 @@ private struct StepNote: View {
     }
 }
 
-private struct ProblemText: View {
+struct ProblemText: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
@@ -348,7 +339,7 @@ private struct RequirementRow: View {
 }
 
 /// Команда для Терміналу з кнопкою копіювання.
-private struct CommandBox: View {
+struct CommandBox: View {
     let command: String
     private let copiedState = State(initialValue: false)
 

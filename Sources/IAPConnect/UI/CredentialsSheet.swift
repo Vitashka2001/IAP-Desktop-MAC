@@ -185,7 +185,7 @@ struct CredentialsSheet: View {
 }
 
 /// Поле вводу з іконкою: заокруглена рамка, яка підсвічується у фокусі.
-private struct CredentialField<Content: View>: View {
+struct CredentialField<Content: View>: View {
     let icon: String
     let isFocused: Bool
     @ViewBuilder let content: Content

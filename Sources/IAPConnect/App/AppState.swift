@@ -81,6 +81,8 @@ final class AppState {
     let freeRDPSessions: FreeRDPSessions
     let connectionStore: ConnectionSettingsStore
     let keychain: KeychainStore
+    /// Установлення gcloud і FreeRDP з «Початку роботи».
+    let installer: SetupInstaller
 
     private(set) var preferences = AppPreferences()
 
@@ -118,7 +120,8 @@ final class AppState {
     init(keychain: KeychainStore = .default) {
         tunnels = TunnelManager(log: log)
         freeRDPSessions = FreeRDPSessions(log: log)
-        self.keychain = keychain
+        self.keychain = DemoMode.isActive ? .inMemory() : keychain
+        installer = SetupInstaller(log: log, actions: .init(isInstalled: { _ in false }, didInstall: { _ in }))
         preferencesStore = try? JSONFileStore<AppPreferences>(fileName: "preferences.json")
 
         connectionStore = Self.makeConnectionStore(log: log)
@@ -133,6 +136,89 @@ final class AppState {
         } catch {
             log.warning(String(localized: "Не вдалося прочитати preferences.json: \(error.localizedDescription)"))
         }
+        preferences.onboardingFinished = DemoMode.isActive
+            ? DemoMode.onboardingFinished
+            : !preferences.needsOnboarding(hasSavedConnections: !connectionStore.contents.instances.isEmpty)
+        installer.actions = .init(
+            isInstalled: { [weak self] in self?.isInstalled($0) ?? false },
+            didInstall: { [weak self] in self?.didInstall($0) }
+        )
+    }
+
+    // MARK: - Початок роботи
+
+    /// Новий користувач ще не пройшов «Початок роботи».
+    var isOnboarding: Bool { preferences.onboardingFinished == false }
+
+    /// Перейти до списку ВМ; далі «Початок роботи» — лише з меню «Довідка» або футера.
+    func finishOnboarding() {
+        guard isOnboarding else { return }
+        preferences.onboardingFinished = true
+        savePreferences()
+        selectDefaultInstance()
+    }
+
+    private func selectDefaultInstance() {
+        guard selectedInstanceID == nil else { return }
+        selectedInstanceID = defaultInstance?.id
+    }
+
+    /// Перша Windows-ВМ (або просто перша).
+    var defaultInstance: ComputeInstance? {
+        instances.first(where: \.isWindows) ?? instances.first
+    }
+
+    /// Чого бракує для підключення. FreeRDP — рекомендований клієнт, тож пропонуємо його,
+    /// навіть якщо вже є Windows App.
+    var missingComponents: [SetupComponent] {
+        _ = environmentRevision
+        var missing: [SetupComponent] = []
+        switch gcloudStatus {
+        case .notFound, .invalidCustomPath: missing.append(.gcloud)
+        case .broken where !isInstalled(.gcloud): missing.append(.gcloud)
+        default: break
+        }
+        if freeRDPExecutable == nil { missing.append(.freeRDP) }
+        return missing
+    }
+
+    func install(_ components: [SetupComponent]) {
+        // Хибний власний шлях, а сама програма вже стоїть у типовому місці — досить скинути шлях.
+        let alreadyThere = components.filter(isInstalled)
+        alreadyThere.forEach(didInstall)
+        installer.install(components.filter { !alreadyThere.contains($0) })
+    }
+
+    /// Чи є програма там, де її ставить Homebrew (власні шляхи з Налаштувань не враховуються).
+    private func isInstalled(_ component: SetupComponent) -> Bool {
+        switch component {
+        case .gcloud:
+            if let demo = DemoMode.gcloudPath { return FileManager.default.isExecutableFile(atPath: demo) }
+            if gcloudStatus.isReady { return true }
+            guard case .found(let url) = GCloudLocator.locate(customPath: nil) else { return false }
+            // Непрацездатний gcloud з ~/google-cloud-sdk не заважає поставити новий через Homebrew.
+            if case .broken(let path, _) = gcloudStatus { return url.path != path }
+            return true
+        case .freeRDP:
+            return FreeRDPLocator.locate(customPath: nil) != nil
+        }
+    }
+
+    private func didInstall(_ component: SetupComponent) {
+        switch component {
+        case .gcloud:
+            // Власний шлях, через який gcloud не знаходився, більше не потрібен.
+            if !gcloudStatus.isReady, preferences.gcloudPath != nil {
+                preferences.gcloudPath = nil
+                savePreferences()
+            }
+            Task { await reloadGCloud() }
+        case .freeRDP:
+            if freeRDPExecutable == nil { setCustomFreeRDPPath(nil) }
+            // Типовий клієнт для ВМ без збережених налаштувань змінився.
+            settingsRevision += 1
+        }
+        environmentRevision += 1
     }
 
     // MARK: - Запуск
@@ -153,10 +239,10 @@ final class AppState {
         gcloudStatus = .searching
         client = nil
 
-        switch GCloudLocator.locate(customPath: DemoMode.gcloudPath ?? preferences.gcloudPath) {
+        switch locateGCloud() {
         case .notFound:
             gcloudStatus = .notFound
-            log.error(String(localized: "gcloud не знайдено. Вкажіть шлях у Налаштуваннях (⌘,)."))
+            log.error(String(localized: "gcloud не знайдено — його можна встановити в «Початку роботи»"))
             return
         case .invalidCustomPath(let path):
             gcloudStatus = .invalidCustomPath(path)
@@ -194,6 +280,19 @@ final class AppState {
         } else {
             await refreshInstances()
         }
+    }
+
+    private func locateGCloud() -> GCloudLocator.Result {
+        guard let demo = DemoMode.gcloudPath else { return GCloudLocator.locate(customPath: preferences.gcloudPath) }
+        let result = GCloudLocator.locate(customPath: demo)
+        if case .invalidCustomPath = result { return .notFound }
+        return result
+    }
+
+    /// Сторінка з описом змін цієї версії.
+    static var releaseNotesURL: URL {
+        let releases = "https://github.com/Vitashka2001/IAP-Desktop-MAC/releases"
+        return URL(string: appVersion == "dev" ? releases : "\(releases)/tag/v\(appVersion)")!
     }
 
     static var appVersion: String {
@@ -388,9 +487,8 @@ final class AppState {
             if let selected = selectedInstanceID, !list.contains(where: { $0.id == selected }) {
                 selectedInstanceID = nil
             }
-            if selectedInstanceID == nil {
-                selectedInstanceID = list.first(where: \.isWindows)?.id ?? list.first?.id
-            }
+            // Під час «Початку роботи» ВМ обирає користувач, інакше її деталі сховали б решту кроків.
+            if !isOnboarding { selectDefaultInstance() }
             log.info(String(localized: "Проєкт \(project): ВМ — \(list.count)"))
         } catch {
             guard token == instancesLoadToken, project == selectedProjectID else { return }
@@ -411,7 +509,18 @@ final class AppState {
     }
 
     func connectionSettings(for key: InstanceKey) -> ConnectionSettings {
-        connectionStore.settings(project: key.project, instance: key.name)
+        connectionStore.settings(project: key.project, instance: key.name, default: defaultConnectionSettings)
+    }
+
+    /// Для ВМ без збережених налаштувань: FreeRDP, якщо він є або не встановлено жодного клієнта.
+    private var defaultConnectionSettings: ConnectionSettings {
+        _ = environmentRevision
+        var settings = ConnectionSettings()
+        settings.backend = .preferred(
+            freeRDPInstalled: freeRDPExecutable != nil,
+            windowsAppInstalled: WindowsAppLauncher.isInstalled
+        )
+        return settings
     }
 
     @discardableResult
@@ -491,6 +600,12 @@ final class AppState {
     /// Відкриває (або перевикористовує) тунель і запускає RDP-клієнт.
     func openRDP(for instance: ComputeInstance) async {
         let key = instance.key(project: selectedProjectID)
+        if let problem = missingClientMessage(for: connectionSettings(for: key).backend) {
+            rdpErrors[key] = problem
+            log.error("[\(instance.name)] \(problem)")
+            return
+        }
+        finishOnboarding()
         let tunnelWasActive = tunnels.tunnel(for: key)?.state.isActive ?? false
         guard let tunnel = openTunnel(for: instance) else { return }
         let settings = connectionSettings(for: key)
@@ -514,6 +629,18 @@ final class AppState {
             await launchWindowsApp(key: key, port: tunnel.localPort, settings: settings)
         case .freeRDP:
             await launchFreeRDP(key: key, tunnel: tunnel, settings: settings, keepTunnelOnCancel: tunnelWasActive)
+        }
+    }
+
+    /// Без клієнта немає сенсу відкривати тунель.
+    private func missingClientMessage(for backend: ConnectionSettings.Backend) -> String? {
+        switch backend {
+        case .freeRDP where freeRDPExecutable == nil:
+            return String(localized: "FreeRDP не встановлено. Натисніть «Встановити» нижче або оберіть інший RDP-клієнт у «Налаштуваннях підключення».")
+        case .windowsApp where !WindowsAppLauncher.isInstalled:
+            return String(localized: "Windows App не встановлено — встановіть з App Store.")
+        default:
+            return nil
         }
     }
 
@@ -555,7 +682,7 @@ final class AppState {
                 settings: settings,
                 connectionName: key.name
             )
-            log.success(String(localized: "[\(key.name)] Windows App запущено → 127.0.0.1:\(port)"))
+            log.success(String(localized: "[\(key.name)] Windows App запущено → 127.0.0.1:\(String(port))"))
         } catch {
             rdpSessions[key] = nil
             rdpErrors[key] = error.localizedDescription
@@ -591,6 +718,10 @@ final class AppState {
 
     var freeRDPExecutable: URL? {
         FreeRDPLocator.locate(customPath: preferences.freeRDPPath)
+    }
+
+    var shownFreeRDPPath: String? {
+        freeRDPExecutable.map { DemoMode.isActive ? DemoMode.shownFreeRDPPath : $0.path }
     }
 
     /// Встановлено хоча б один RDP-клієнт (перевіряється заново після повернення в програму).
@@ -697,9 +828,9 @@ final class AppState {
             )
             try freeRDPSessions.launch(executable: executable, arguments: arguments, instance: key)
             if password == nil {
-                log.success(String(localized: "[\(key.name)] FreeRDP запущено → 127.0.0.1:\(tunnel.localPort)"))
+                log.success(String(localized: "[\(key.name)] FreeRDP запущено → 127.0.0.1:\(String(tunnel.localPort))"))
             } else {
-                log.success(String(localized: "[\(key.name)] FreeRDP запущено → 127.0.0.1:\(tunnel.localPort) (автовхід)"))
+                log.success(String(localized: "[\(key.name)] FreeRDP запущено → 127.0.0.1:\(String(tunnel.localPort)) (автовхід)"))
             }
         } catch {
             rdpSessions[key] = nil
@@ -786,6 +917,25 @@ final class AppState {
         return keychain.hasPassword(account: keychainAccount(for: instance, username: username))
     }
 
+    /// Для ВМ збережено все потрібне, щоб FreeRDP увійшов сам.
+    func hasSavedLogin(for instance: ComputeInstance) -> Bool {
+        _ = settingsRevision
+        let settings = connectionSettings(for: instance)
+        return settings.backend == .freeRDP && settings.automaticLogon
+            && hasStoredPassword(for: instance, username: settings.username)
+    }
+
+    /// «Початок роботи»: зберігає вхід Windows і вмикає для ВМ автовхід через FreeRDP.
+    @discardableResult
+    func saveLogin(username: String, password: String, domain: String, for instance: ComputeInstance) -> Bool {
+        var settings = connectionSettings(for: instance)
+        settings.backend = .freeRDP
+        settings.automaticLogon = true
+        settings.username = username.trimmingCharacters(in: .whitespaces)
+        settings.domain = domain.trimmingCharacters(in: .whitespaces)
+        return saveConnectionSettings(settings, newPassword: password, for: instance)
+    }
+
     /// Пароль для поточного користувача ВМ (може показати запит доступу до Keychain).
     func storedPassword(for instance: ComputeInstance) throws -> String? {
         let username = connectionSettings(for: instance).username
@@ -853,6 +1003,7 @@ final class AppState {
 
     /// Відкриває connections.json. Пошкоджений файл зберігається як резервна копія, щоб не втратити дані.
     private static func makeConnectionStore(log: EventLog) -> ConnectionSettingsStore {
+        if DemoMode.isActive { return ConnectionSettingsStore() }
         guard let file = try? JSONFileStore<ConnectionSettingsStore.FileContents>(fileName: "connections.json") else {
             log.error(String(localized: "Немає доступу до Application Support — налаштування підключень не зберігатимуться"))
             return ConnectionSettingsStore()
@@ -872,6 +1023,7 @@ final class AppState {
 
     func shutdown() {
         loginTask?.cancel()
+        installer.cancel()
         completeCredentials(nil)
         freeRDPSessions.terminateAll()
         tunnels.terminateAll()

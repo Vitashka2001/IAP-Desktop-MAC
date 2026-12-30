@@ -90,6 +90,9 @@ struct ContentView: View {
     @ViewBuilder
     private var detailBody: some View {
         switch state.gcloudStatus {
+        case _ where state.isOnboarding && state.selectedInstance == nil:
+            // Новий користувач: кроки лишаються на екрані, навіть поки йде пошук gcloud чи встановлення.
+            GetStartedView()
         case .unknown, .searching:
             ProgressView(String(localized: "Шукаю gcloud…"))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

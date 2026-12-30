@@ -74,13 +74,16 @@ struct AppSettingsView: View {
 
             Section("FreeRDP") {
                 LabeledContent(String(localized: "Стан")) {
-                    if let url = state.freeRDPExecutable {
-                        Label(url.path, systemImage: "checkmark.circle.fill")
+                    if let path = state.shownFreeRDPPath {
+                        Label(path, systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                             .textSelection(.enabled)
                     } else {
-                        Label(String(localized: "Не знайдено — \(FreeRDPLocator.installHint)"), systemImage: "xmark.circle.fill")
-                            .foregroundStyle(.red)
+                        HStack {
+                            Label(String(localized: "Не знайдено"), systemImage: "xmark.circle.fill")
+                                .foregroundStyle(.red)
+                            InstallButton(component: .freeRDP)
+                        }
                     }
                 }
                 TextField(String(localized: "Шлях до FreeRDP"), text: freeRDPPathState.projectedValue, prompt: Text(String(localized: "Автоматичний пошук (sdl-freerdp)")))
@@ -122,7 +125,10 @@ struct AppSettingsView: View {
                 Text(path).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             }
         case .notFound:
-            Label(String(localized: "Не знайдено"), systemImage: "xmark.circle.fill").foregroundStyle(.red)
+            HStack {
+                Label(String(localized: "Не знайдено"), systemImage: "xmark.circle.fill").foregroundStyle(.red)
+                InstallButton(component: .gcloud)
+            }
         case .invalidCustomPath:
             Label(String(localized: "Невірний шлях"), systemImage: "xmark.circle.fill").foregroundStyle(.red)
         case .broken(_, let message):

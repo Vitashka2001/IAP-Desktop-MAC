@@ -28,6 +28,12 @@ struct ConnectionSettings: Codable, Equatable, Sendable {
 
     enum Backend: String, Codable, CaseIterable, Sendable {
         case windowsApp, freeRDP
+
+        /// Клієнт для ВМ без збережених налаштувань. FreeRDP зручніший (входить сам),
+        /// Windows App — лише коли встановлено тільки її.
+        static func preferred(freeRDPInstalled: Bool, windowsAppInstalled: Bool) -> Backend {
+            !freeRDPInstalled && windowsAppInstalled ? .windowsApp : .freeRDP
+        }
     }
 
     // Облікові дані

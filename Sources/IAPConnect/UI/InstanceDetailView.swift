@@ -162,7 +162,7 @@ struct TunnelPanel: View {
                         }
                         .controlSize(.large)
                         .hoverLift()
-                        .help(String(localized: "127.0.0.1:\(port) — для ручного підключення іншим клієнтом"))
+                        .help(String(localized: "127.0.0.1:\(String(port)) — для ручного підключення іншим клієнтом"))
                     }
 
                     if tunnelState.isActive {

@@ -22,7 +22,7 @@
 </p>
 
 IAP Connect runs `gcloud compute start-iap-tunnel` as a child process, picks a free local port and opens
-an RDP client (Microsoft Windows App or FreeRDP) on `127.0.0.1:<port>`. The VM needs no external IP
+an RDP client (FreeRDP or Microsoft Windows App) on `127.0.0.1:<port>`. The VM needs no external IP
 address and RDP is never exposed to the internet: access is controlled by IAM and IAP.
 
 ## Contents
@@ -39,8 +39,8 @@ address and RDP is never exposed to the internet: access is controlled by IAM an
 
 ## Features
 
-- **Get Started** — a step-by-step checklist on first launch: gcloud, Google sign-in, project, RDP client.
-  Completed steps are checked off automatically. Also available from **Help → Get Started**.
+- **Get Started** on first launch: installs gcloud and FreeRDP **with one button** (and Homebrew if needed), guides you
+  through Google sign-in and project choice, and saves your Windows sign-in. Completed steps are checked off automatically.
 - Finds `gcloud` automatically (`/opt/homebrew/bin`, `/usr/local/bin`, `~/google-cloud-sdk/bin`) or uses a custom path.
 - Sign in with `gcloud auth login`, switch accounts, and get **warned when the sign-in expires**
   (a “Sign In Again” banner and a bouncing Dock icon).
@@ -48,9 +48,9 @@ address and RDP is never exposed to the internet: access is controlled by IAM an
 - IAP tunnel on `127.0.0.1` only, free port from 13389, **automatic reconnect** (1, 2, 5, 10 s…, up to 30
   attempts in a row), several tunnels to different VMs at once, a counter on the Dock icon.
 - Two RDP clients:
-  - **Windows App** from Microsoft — through a temporary `.rdp` file (no password, deleted after 30 s);
-  - **FreeRDP** (`sdl-freerdp`) — with real automatic sign-in: the password from Keychain is passed via
-    stdin and never shows up in `ps`. If there is no password or the server rejects it, IAP Connect shows its own sign-in sheet.
+  - **FreeRDP** (`sdl-freerdp`, recommended) — with real automatic sign-in: the password from Keychain is passed via
+    stdin and never shows up in `ps`. If there is no password or the server rejects it, IAP Connect shows its own sign-in sheet;
+  - **Windows App** from Microsoft — through a temporary `.rdp` file (no password, deleted after 30 s).
 - Per-VM settings: credentials, resolution, color depth, sound, microphone, clipboard, folder, printers, NLA and more.
   Passwords are stored in the macOS Keychain only.
 - **Open RDP** ⇄ **Close RDP** closes both the tunnel and the client. Close the RDP window yourself and the tunnel closes too.
@@ -60,40 +60,13 @@ address and RDP is never exposed to the internet: access is controlled by IAM an
 
 ## Get started
 
-<p align="center">
-  <img src="docs/images/start_en.png" width="720" alt="Get Started screen">
-</p>
+You need a Mac with macOS 14 or later and a Google account that has been
+[given access to the project](#what-a-gcp-administrator-must-set-up). The app helps you install everything else.
 
-### 1. Requirements
+### 1. Install IAP Connect
 
-| | Why | How to install |
-|---|---|---|
-| macOS 14 Sonoma or later | | |
-| Command Line Tools with Swift 6 | only for building from source (Xcode is **not** required) | `xcode-select --install` |
-| [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) | sign-in, VM list, tunnels | `brew install --cask gcloud-cli` |
-| RDP client: [Windows App](https://apps.apple.com/app/windows-app/id1295203466) **or** FreeRDP | the connection itself | App Store / `brew install freerdp` |
-
-<details>
-<summary>gcloud without Homebrew</summary>
-
-```bash
-curl -fsSLO https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-darwin-arm.tar.gz
-tar -xzf google-cloud-cli-darwin-arm.tar.gz -C ~
-~/google-cloud-sdk/install.sh --install-python true --usage-reporting false --path-update true
-```
-
-`--install-python true` installs a compatible Python (gcloud needs 3.10+; the system Python 3.9 will not work).
-On an Intel Mac, replace `darwin-arm` with `darwin-x86_64`.
-</details>
-
-### 2. Install
-
-Two ways: a ready-made `.dmg` (easier, but needs a Gatekeeper approval) or building from source.
-
-#### Option A: ready-made `.dmg`
-
-1. Download `IAP-Connect-<version>.dmg` from [Releases](https://github.com/Vitashka2001/IAP-Desktop-MAC/releases)
-   (while the repository is private, you need access to it) or get the file from a colleague.
+1. Download `IAP-Connect-<version>.dmg` from
+   [**Releases**](https://github.com/Vitashka2001/IAP-Desktop-MAC/releases/latest).
 2. Open the `.dmg` and drag **IAP Connect** onto the **Applications** shortcut.
 3. **Allow the first launch.** The app is not signed with an Apple Developer certificate and not notarized,
    so macOS first blocks it, saying it cannot verify the developer. This is expected:
@@ -105,12 +78,6 @@ Two ways: a ready-made `.dmg` (easier, but needs a Gatekeeper approval) or build
    | any, via Terminal | `xattr -dr com.apple.quarantine "/Applications/IAP Connect.app"` |
 
    The approval is needed once after each install or update.
-4. The first time FreeRDP signs in, macOS asks for Keychain access — enter your **Mac password** and click
-   **Always Allow**. The prompt appears once more after every update.
-
-The image is universal: it runs on Apple Silicon and Intel. You still need gcloud and an RDP client
-(see the table above — Get Started will guide you). To update, download the new `.dmg` and replace the app.
-The instructions are also inside the image: “Як встановити — How to install.txt”.
 
 <details>
 <summary>Why these approvals, and is it safe</summary>
@@ -121,7 +88,81 @@ internet macOS puts a quarantine flag on it and asks for explicit approval. You 
 is open, and the `.dmg` is built with `make dmg` from this repository.
 </details>
 
-#### Option B: build from source
+### 2. Install the rest with one button
+
+The first launch opens the **Get Started** screen. Click **Install Everything Needed**:
+
+<p align="center">
+  <img src="docs/images/start_en.png" width="760" alt="Get Started: the Install Everything Needed button">
+</p>
+
+- **Google Cloud CLI** — Google's official tool: sign-in, VM list, tunnels.
+- **FreeRDP** — the recommended RDP client: it signs in to Windows with your saved password.
+- **Windows App** from Microsoft — an optional alternative from the App Store; you type the password in it yourself.
+
+Progress is shown right there, and you can cancel it. If something goes wrong, the app explains why
+and offers to try again.
+
+<p align="center">
+  <img src="docs/images/install_en.png" width="760" alt="Installation progress">
+</p>
+
+> **No [Homebrew](https://brew.sh)?** The software is installed through it. On Apple Silicon, IAP Connect downloads
+> the official `Homebrew.pkg`, checks its signature and opens the installer; on Intel, it opens the official script
+> in Terminal. Complete the installer (it needs the Mac administrator password) and the rest continues automatically.
+
+### 3. Sign in to Google and choose a project
+
+1. Click **Sign In with Browser** and use the account that has access to the project with your VMs.
+2. Choose the project from the list or type its ID as shown in the Google Cloud Console.
+
+### 4. Save your Windows sign-in
+
+Pick a VM, enter the Windows user name and password, and click **Save and Open RDP**. The password is stored only
+in this Mac's Keychain, and FreeRDP signs in by itself from then on.
+
+<p align="center">
+  <img src="docs/images/login_en.png" width="760" alt="Saving the Windows sign-in">
+</p>
+
+- Don't know the password? Open the VM in the Google Cloud Console and click **Set Windows password**.
+- You can skip this step (**Go to VMs**); IAP Connect will then ask for the password when you connect.
+- When macOS first asks for Keychain access, enter your **Mac password** and click **Always Allow**.
+  The prompt appears once more after every app update.
+
+### 5. Connect
+
+From now on, select a VM on the left and click **Open RDP** (⌘↩). The **Get Started** button at the bottom of the
+sidebar brings the steps back. Next to it is the app version: click it to see what changed.
+
+**Updating:** download the new `.dmg` and replace the app in Applications.
+
+### Other ways to install
+
+<details>
+<summary>Install gcloud and FreeRDP manually</summary>
+
+```bash
+brew install --cask gcloud-cli
+brew install freerdp
+```
+
+gcloud without Homebrew:
+
+```bash
+curl -fsSLO https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-darwin-arm.tar.gz
+tar -xzf google-cloud-cli-darwin-arm.tar.gz -C ~
+~/google-cloud-sdk/install.sh --install-python true --usage-reporting false --path-update true
+```
+
+`--install-python true` installs a compatible Python (gcloud needs 3.10+; the system Python 3.9 will not work).
+On an Intel Mac, replace `darwin-arm` with `darwin-x86_64`.
+</details>
+
+<details>
+<summary>Build IAP Connect from source</summary>
+
+You need the Command Line Tools with Swift 6 (`xcode-select --install`); Xcode is **not** required.
 
 ```bash
 git clone https://github.com/Vitashka2001/IAP-Desktop-MAC.git
@@ -134,19 +175,7 @@ open /Applications/"IAP Connect.app"
 The app is built on your Mac, so Gatekeeper does not block it (it was not downloaded from the internet).
 See [Development](#code-signing-and-keychain-access) for what `make signing` does.
 `make dmg` builds `build/IAP-Connect-<version>.dmg` for colleagues.
-
-### 3. First launch
-
-The app shows the **Get Started** screen:
-
-1. **Google Cloud CLI** — checked automatically when gcloud is found. Otherwise you get the install command
-   and the “Set Path…” and “Check Again” buttons.
-2. **Google sign-in** — “Sign In with Browser” runs `gcloud auth login`. Use the account that has access
-   to the project with your VMs.
-3. **Project** — choose from the list or type the ID (as shown in the Google Cloud Console) in the field at the top of the sidebar.
-4. **RDP client** — checked when Windows App or FreeRDP is installed.
-
-Then select a VM on the left and click **Open RDP** (⌘↩).
+</details>
 
 ## What a GCP administrator must set up
 
@@ -227,8 +256,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 | Tunnel: `4033: not authorized` | The `roles/iap.tunnelResourceAccessor` role is missing. |
 | Tunnel: `4003: failed to connect to backend` | The VM is stopped or the firewall does not allow `35.235.240.0/20` on 3389. |
 | VM list: `Required 'compute.instances.list' permission` | The `roles/compute.viewer` role is missing or the project ID is wrong. |
-| “Cannot verify the developer” / “IAP Connect was blocked” | The `.dmg` app is not notarized — see [Option A](#option-a-ready-made-dmg), step 3. |
+| “Cannot verify the developer” / “IAP Connect was blocked” | The `.dmg` app is not notarized — see [Install IAP Connect](#1-install-iap-connect), item 3. |
 | macOS asks for Keychain access after an update | The signature changed — click **Always Allow** once. |
+| The “Install” button ends with an error | **Copy Output** gives you the full brew output; the same commands are under “Install manually”. |
 | Windows App asks for the password | macOS does not allow passing the password via `.rdp`. Choose FreeRDP for automatic sign-in. |
 
 Detailed log: the **Everything (with gcloud output)** filter in the event log, or
@@ -250,6 +280,7 @@ make dmg           # build/IAP-Connect-<version>.dmg: Apple Silicon + Intel, ins
 ```
 Sources/IAPConnect/
 ├── App/        entry point, AppDelegate (tunnel shutdown), AppState, language, demo mode
+├── Setup/      gcloud and FreeRDP installation through Homebrew, the Homebrew installer
 ├── GCloud/     gcloud discovery, process runner, JSON models, error parsing
 ├── Tunnel/     IAPTunnel (process + state), TunnelManager, PortAllocator, stderr parsing
 ├── RDP/        .rdp generation and Windows App launch; FreeRDP arguments, discovery and sessions
@@ -290,14 +321,14 @@ when Swift Build does not pass it.
 
 Strings in the code are Ukrainian inside `String(localized: "…")`; the Ukrainian text is the key. Translations
 live in `Resources/en.lproj/Localizable.strings`. Interpolations: `String` → `%@`, `Int` → `%lld`,
-`UInt16` → `%u`, `Int32` → `%d`. `LocalizationTests` checks that every translation exists and the specifiers match.
+`Int32` → `%d`. Pass ports as `String(port)`, otherwise they get a thousands separator (“13 389”). `LocalizationTests` checks that every translation exists and the specifiers match.
 To try English: `"build/IAP Connect.app/Contents/MacOS/IAPConnect" -AppleLanguages "(en)"`.
 
 ### Debug build
 
 | Environment variable | Effect |
 |---|---|
-| `IAPCONNECT_DEBUG_GCLOUD=/path/to/gcloud` | demo mode: a different gcloud, real settings untouched |
+| `IAPCONNECT_DEBUG_GCLOUD=/path/to/gcloud` | demo mode: a different gcloud; real settings and Keychain untouched (other variables in `DemoMode.swift`) |
 | `IAPCONNECT_DEBUG_APPEARANCE=dark` | dark appearance |
 | `IAPCONNECT_DEBUG_FORCE_HOVER=1` | show all hover effects |
 | `IAPCONNECT_DEBUG_HOOKS=1` | control via distributed notifications (see `IAPConnectApp.swift`) |
